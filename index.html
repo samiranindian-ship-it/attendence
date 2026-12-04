@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HR & Face Attendance Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <style>
+    * { font-family: 'Hind Siliguri', sans-serif !important; }
+    body { background: #f1f5f9; color: #0f172a; }
+    .mirror-video { transform: scaleX(-1); }
+    .map-box { height: 220px; width: 100%; border-radius: 12px; z-index: 1; }
+    .dropdown-list { max-height: 200px; overflow-y: auto; z-index: 50; }
+    .hidden-view { display: none !important; }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-lg transition-all duration-300 opacity-0 pointer-events-none bg-slate-800 max-w-sm text-center"></div>
+
+  <!-- Compact Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center font-bold text-sm">FA</div>
+        <div>
+          <h1 class="text-base font-bold leading-tight">Face Attendance System</h1>
+          <p id="modeIndicator" class="text-[11px] text-emerald-300 leading-tight">Live: GAS + Firebase Connected</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnLogout" class="hidden-view px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-semibold">লগআউট</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-5xl mx-auto px-4 pt-5">
+
+    <!-- ================================================================== -->
+    <!-- PORTAL SWITCHER (LOGIN SCREEN)                                     -->
+    <!-- ================================================================== -->
+    <section id="viewAuth" class="max-w-md mx-auto">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="grid grid-cols-2 border-b border-slate-200 bg-slate-50">
+          <button id="tabEmpLogin" class="py-3 text-sm font-semibold text-blue-700 border-b-2 border-blue-600 bg-white">Employee Attendance</button>
+          <button id="tabHrLogin" class="py-3 text-sm font-semibold text-slate-500 hover:text-slate-700">HR Admin Login</button>
+        </div>
+
+        <!-- Employee Login Form -->
+        <div id="panelEmpLogin" class="p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">এমপ্লয়ি হাজিরা লগইন</h2>
+            <p class="text-xs text-slate-500">লগইনের সময় আপনার লাইভ GPS লোকেশন অফিসের ৭০০–৮০০ মিটারের মধ্যে আছে কিনা যাচাই করা হবে।</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">মোবাইল নম্বর</label>
+            <input id="empLoginMobile" type="tel" placeholder="যেমন: 9876543210" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">পাসওয়ার্ড</label>
+            <input id="empLoginPassword" type="password" placeholder="পাসওয়ার্ড লিখুন" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <button id="btnEmpLoginSubmit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm">লোকেশন যাচাই ও লগইন করুন</button>
+        </div>
+
+        <!-- HR Admin Login Form -->
+        <div id="panelHrLogin" class="hidden-view p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">HR (System Admin) লগইন</h2>
+            <p class="text-xs text-slate-500">Google Sheet-এর Login ট্যাবের SHA-256 হ্যাশ দিয়ে যাচাই হবে।</p>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Username বা Email</label>
+            <input id="hrUsername" type="text" placeholder="admin" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">পাসওয়ার্ড</label>
+            <input id="hrPassword" type="password" placeholder="পাসওয়ার্ড লিখুন" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <button id="btnHrLoginSubmit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm">HR লগইন করুন</button>
+          <div class="flex justify-end text-xs pt-1">
+            <button id="btnOpenOtpReset" class="text-blue-600 font-semibold hover:underline">Email OTP পাসওয়ার্ড রিসেট</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- HR ADMIN DASHBOARD                                                 -->
+    <!-- ================================================================== -->
+    <section id="viewHrDashboard" class="hidden-view space-y-5">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800">HR Admin প্যানেল</h2>
+          <p id="hrWelcomeSub" class="text-xs text-slate-500">অফিস প্রোফাইল, এমপ্লয়ি ফেস ম্যাপিং ও হাজিরা পরিচালনা করুন</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btnOpenOfficeModal" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">+ Office Profile</button>
+          <button id="btnOpenEmployeeModal" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">+ Create Employee</button>
+          <button id="btnRefreshDashboard" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">রিফ্রেশ</button>
+        </div>
+      </div>
+
+      <!-- Compact Tabs -->
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button id="hrTabOffices" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white whitespace-nowrap">অফিস / ডিপার্টমেন্ট (<span id="countOffices">0</span>)</button>
+        <button id="hrTabEmployees" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap">এমপ্লয়ি তালিকা (<span id="countEmployees">0</span>)</button>
+        <button id="hrTabAttendance" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap">আজকের হাজিরা (<span id="countAttendance">0</span>)</button>
+      </div>
+
+      <div id="hrPanelOffices" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      <div id="hrPanelEmployees" class="hidden-view grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      <div id="hrPanelAttendance" class="hidden-view bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+            <tr>
+              <th class="p-3">সময়</th>
+              <th class="p-3">নাম ও আইডি</th>
+              <th class="p-3">ডিপার্টমেন্ট</th>
+              <th class="p-3">দূরত্ব</th>
+              <th class="p-3">স্ট্যাটাস</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceTableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- EMPLOYEE ATTENDANCE WORKFLOW VIEW                                  -->
+    <!-- ================================================================== -->
+    <section id="viewEmpAttendance" class="hidden-view max-w-lg mx-auto space-y-4">
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 id="empDisplayName" class="text-lg font-bold text-slate-800">এমপ্লয়ি নাম</h2>
+            <p id="empDisplayMeta" class="text-xs text-slate-500">ID • Department</p>
+          </div>
+          <span id="empGeoBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">লোকেশন চেক হচ্ছে...</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <div class="text-slate-500">অফিস থেকে দূরত্ব</div>
+            <div id="empDistanceVal" class="text-base font-bold text-slate-800">-- মিটার</div>
+          </div>
+          <div>
+            <div class="text-slate-500">অনুমোদিত সীমা</div>
+            <div class="text-base font-bold text-blue-700">৭০০–৮০০ মিটার</div>
+          </div>
+          <div class="col-span-2 text-[11px] text-slate-500" id="empCoordsInfo">GPS পিনপয়েন্ট: --</div>
+        </div>
+
+        <!-- Blocked Warning (if > 800m) -->
+        <div id="empGeoBlockedBox" class="hidden-view bg-rose-50 border border-rose-200 text-rose-700 rounded-xl p-3.5 text-xs space-y-2">
+          <div class="font-bold text-sm">অফিস লোকেশনের বাইরে আছেন!</div>
+          <p>আপনার বর্তমান অবস্থান নির্ধারিত পিনপয়েন্ট থেকে ৮০০ মিটারের বেশি দূরে। অফিসের ৭০০–৮০০ মিটারের ভেতরে এসে পুনরায় লোকেশন যাচাই করুন।</p>
+          <button id="btnRecheckGps" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold">পুনরায় GPS চেক করুন</button>
+        </div>
+
+        <!-- Face Matching Camera Area (Allowed only inside 800m) -->
+        <div id="empFaceBox" class="hidden-view space-y-3">
+          <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden">
+            <video id="empVideo" class="w-full h-full object-cover mirror-video" autoplay muted playsinline></video>
+            <img id="empPhotoPreview" alt="Captured Face" class="hidden-view w-full h-full object-cover">
+            <input id="empNativeCamInput" type="file" accept="image/*" capture="user" class="hidden">
+            <span id="empCamResBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+            <div class="absolute bottom-2 right-2 flex flex-wrap justify-end gap-1.5">
+              <button id="btnEmpNativeCam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold">ফোন ক্যামেরা (HD)</button>
+              <button id="btnEmpSwitchCam" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white text-[11px] font-semibold">ক্যামেরা বদলান</button>
+              <button id="btnEmpForceCam" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600/90 hover:bg-blue-700 text-white text-[11px] font-semibold">ক্যামেরা চালু</button>
+            </div>
+          </div>
+          <div id="empFaceStatus" class="text-xs font-semibold text-center py-2 px-3 rounded-xl bg-slate-100 text-slate-700">
+            ক্যামেরার দিকে তাকান এবং নিচের বাটনে চাপুন
+          </div>
+          <button id="btnVerifyFaceAttend" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm disabled:opacity-50">
+            Face Match ও হাজিরা জমা দিন
+          </button>
+        </div>
+
+        <!-- Sync Pipeline Status -->
+        <div id="empSyncPipeline" class="hidden-view bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs space-y-1.5">
+          <div class="font-bold text-blue-900">ডাটা সিঙ্ক স্ট্যাটাস:</div>
+          <div id="stepFbSave" class="text-slate-600">১. Firebase-এ অস্থায়ী সেভ: অপেক্ষমাণ</div>
+          <div id="stepGasSync" class="text-slate-600">২. Google Sheet (GAS)-এ ট্রান্সফার: অপেক্ষমাণ</div>
+          <div id="stepFbWipe" class="text-slate-600">৩. Firebase অস্থায়ী ডাটা Wipe: অপেক্ষমাণ</div>
+          <button id="btnRetrySync" class="hidden-view mt-2 px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold">পুনরায় GAS-এ সিঙ্ক করুন</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================================================================== -->
+  <!-- MODAL 1: HR EMAIL OTP PASSWORD RESET                               -->
+  <!-- ================================================================== -->
+  <div id="modalOtpReset" class="hidden-view fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3.5 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">Email OTP পাসওয়ার্ড রিসেট</h3>
+        <button data-close="modalOtpReset" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">HR রেজিস্টার্ড ইমেইল</label>
+        <input id="otpEmail" type="email" placeholder="hr@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+      </div>
+      <button id="btnSendOtp" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">ইমেইলে OTP পাঠান</button>
+
+      <div id="otpStep2" class="hidden-view space-y-3 pt-2 border-t border-slate-200">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">৬ সংখ্যার OTP</label>
+          <input id="otpCode" type="text" maxlength="6" placeholder="123456" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">নতুন পাসওয়ার্ড</label>
+          <input id="otpNewPassword" type="password" placeholder="নতুন পাসওয়ার্ড লিখুন" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+        </div>
+        <button id="btnVerifyResetPass" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">পাসওয়ার্ড আপডেট করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL 2: OFFICE PROFILE CREATION (HR ADMIN)                        -->
+  <!-- ================================================================== -->
+  <div id="modalOffice" class="hidden-view fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">নতুন অফিস / ডিপার্টমেন্ট প্রোফাইল</h3>
+        <button data-close="modalOffice" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Office Name / Department</label>
+          <input id="offName" type="text" placeholder="যেমন: Head Office / Accounts" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2 relative">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Address (West Bengal লোকেশন সাজেশন)</label>
+          <input id="offAddress" type="text" autocomplete="off" placeholder="এলাকা, শহর, গ্রাম বা পিন কোড লিখুন..." class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          <div id="offAddressDropdown" class="hidden-view dropdown-list absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Phone Number</label>
+          <input id="offPhone" type="tel" placeholder="9876543210" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input id="offEmail" type="email" placeholder="office@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Username</label>
+          <input id="offUsername" type="text" placeholder="office_user" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+          <input id="offPassword" type="password" placeholder="পাসওয়ার্ড" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-600">Office Geo Location Pinpoint</label>
+            <button id="btnOffGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">আমার বর্তমান GPS নিন</button>
+          </div>
+          <div id="officeMap" class="map-box border border-slate-300"></div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="offLat" type="text" readonly placeholder="Latitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+            <input id="offLng" type="text" readonly placeholder="Longitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+          </div>
+        </div>
+      </div>
+      <button id="btnSaveOffice" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">অফিস প্রোফাইল সেভ করুন</button>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL 3: EMPLOYEE PROFILE + STEP 2 FACE MAPPING REGISTER           -->
+  <!-- ================================================================== -->
+  <div id="modalEmployee" class="hidden-view fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">নতুন এমপ্লয়ি প্রোফাইল তৈরি</h3>
+          <p id="empWizardStepLabel" class="text-xs text-blue-600 font-semibold">ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন</p>
+        </div>
+        <button data-close="modalEmployee" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+
+      <!-- STEP 1: Employee Details -->
+      <div id="empStep1" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Allotted Department (অফিস নির্বাচন করুন)</label>
+          <select id="empDept" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Employee Name</label>
+          <input id="empName" type="text" placeholder="সম্পূর্ণ নাম" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Employee ID</label>
+          <input id="empId" type="text" placeholder="যেমন: EMP101" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Mobile Number (Login ID)</label>
+          <input id="empMobile" type="tel" placeholder="9876543210" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Login Password</label>
+          <input id="empPassword" type="password" placeholder="পাসওয়ার্ড দিন" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+          <input id="empEmail" type="email" placeholder="emp@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2 relative">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Address (West Bengal লোকেশন সাজেশন)</label>
+          <input id="empAddress" type="text" autocomplete="off" placeholder="গ্রাম, শহর, ব্লক বা পিন কোড লিখুন..." class="w-full px-3 py-2 rounded-xl border border-slate-300">
+          <div id="empAddressDropdown" class="hidden-view dropdown-list absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Entry Time End (Late Count)</label>
+          <input id="empEntryEnd" type="time" value="10:15" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Exit Time (Approximate)</label>
+          <input id="empExitTime" type="time" value="18:00" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
+        <div class="sm:col-span-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-600">Select GeoLocation (হাজিরার পিনপয়েন্ট)</label>
+            <button id="btnEmpGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">বর্তমান GPS নিন</button>
+          </div>
+          <div id="empMap" class="map-box border border-slate-300"></div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="empLat" type="text" readonly placeholder="Latitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+            <input id="empLng" type="text" readonly placeholder="Longitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+          </div>
+        </div>
+        <div class="sm:col-span-2 pt-1">
+          <button id="btnEmpSaveProceed" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Save &amp; Proceed (ফেস ম্যাপিং-এ যান)</button>
+        </div>
+      </div>
+
+      <!-- STEP 2: Face Mapping Register -->
+      <div id="empStep2" class="hidden-view space-y-3">
+        <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden">
+          <video id="regVideo" class="w-full h-full object-cover mirror-video" autoplay muted playsinline></video>
+          <img id="regPhotoPreview" alt="Captured Face" class="hidden-view w-full h-full object-cover">
+          <input id="regNativeCamInput" type="file" accept="image/*" capture="user" class="hidden">
+          <span id="regCamResBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+          <div class="absolute bottom-2 right-2 flex flex-wrap justify-end gap-1.5">
+            <button id="btnRegNativeCam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold">ফোন ক্যামেরা (HD)</button>
+            <button id="btnRegSwitchCam" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white text-[11px] font-semibold">ক্যামেরা বদলান</button>
+            <button id="btnRegForceCam" type="button" class="px-2.5 py-1 rounded-lg bg-blue-600/90 hover:bg-blue-700 text-white text-[11px] font-semibold">ক্যামেরা চালু</button>
+          </div>
+        </div>
+        <div id="regFaceStatus" class="text-xs font-semibold text-center py-2 px-3 rounded-xl bg-slate-100 text-slate-700">
+          ক্যামেরা চালু করে মুখ স্ক্যান করুন এবং Allied Code তৈরি করুন
+        </div>
+        <div id="alliedCodeBox" class="hidden-view bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800">
+          <div class="font-bold">Allied Face Mapping Code তৈরি হয়েছে:</div>
+          <div id="alliedCodeDisplay" class="font-mono text-sm font-bold mt-0.5"></div>
+        </div>
+        <div class="flex gap-2">
+          <button id="btnCaptureFaceMap" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">ফেস ম্যাপিং ও কোড তৈরি</button>
+          <button id="btnSubmitEmployeeAll" disabled class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">Submit (Firebase + GAS)</button>
+        </div>
+        <button id="btnBackToStep1" class="w-full py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold">পেছনে ফিরে যান</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // LIVE BACKEND ENDPOINTS (ZERO EXTERNAL API KEYS REQUIRED)
+    // =========================================================================
+    const CONFIG = {
+      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzbMT2-3oFRLCA6L_UdS1ENQO6VS_XQMJ_hZ-JRdCR1Tjvyi_Q-fP1n9fuvU2zKmg5C/exec',
+      FIREBASE_DB_URL: 'https://daily-attemdence-default-rtdb.asia-southeast1.firebasedatabase.app',
+      MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
+      ARCGIS_TILE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      MAX_ALLOWED_METERS: 800
+    };
+
+    let modelsLoaded = false;
+    let activeStream = null;
+    let currentFacingMode = 'user';
+    let officeMap = null, officeMarker = null;
+    let empMap = null, empMarker = null;
+    let pendingEmpDraft = null;
+    let capturedDescriptor = null;
+    let capturedAlliedCode = '';
+    let currentEmployee = null;
+    let currentEmpGps = null;
+    let lastPendingFirebaseKey = null;
+    let lastPendingPayload = null;
+    const dashboardCache = { offices: [], employees: [], attendance: [] };
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-lg transition-all duration-300 max-w-sm text-center ' + (isErr ? 'bg-rose-600' : 'bg-slate-900');
+      el.style.opacity = '1';
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 3800);
+    }
+
+    function sanitizeKey(str) {
+      return String(str || '').trim().replace(/[.#$\[\]\/\s]+/g, '_');
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // =========================================================================
+    // DIRECT KEYLESS FIREBASE REST API & GAS API HELPERS
+    // =========================================================================
+    async function fbPut(nodePath, data) {
+      const url = `${CONFIG.FIREBASE_DB_URL}/${nodePath}.json`;
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || (out && out.error)) {
+        throw new Error(out.error || ('Firebase সেভ ব্যর্থ (' + res.status + ')'));
+      }
+      return out;
+    }
+
+    async function fbGet(nodePath) {
+      const url = `${CONFIG.FIREBASE_DB_URL}/${nodePath}.json`;
+      const res = await fetch(url);
+      const out = await res.json().catch(() => null);
+      if (!res.ok || (out && out.error)) {
+        throw new Error((out && out.error) || ('Firebase রিড ব্যর্থ (' + res.status + ')'));
+      }
+      return out;
+    }
+
+    async function fbDelete(nodePath) {
+      const url = `${CONFIG.FIREBASE_DB_URL}/${nodePath}.json`;
+      const res = await fetch(url, { method: 'DELETE' });
+      if (!res.ok) {
+        throw new Error('Firebase Wipe ব্যর্থ (' + res.status + ')');
+      }
+    }
+
+    async function callGasApi(payload) {
+      const res = await fetch(CONFIG.GAS_API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        throw new Error('GAS সার্ভার সঠিক JSON দেয়নি। Deploy Access = Anyone আছে কিনা দেখুন।');
+      }
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // =========================================================================
+    // FORCEFUL CASCADING HIGH-RESOLUTION CAMERA ENGINE
+    // =========================================================================
+    function stopActiveCamera() {
+      if (activeStream) {
+        activeStream.getTracks().forEach(t => t.stop());
+        activeStream = null;
+      }
+    }
+
+    function requestUserMediaCompat(constraints) {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        return navigator.mediaDevices.getUserMedia(constraints);
+      }
+      const legacy = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia || navigator.msGetUserMedia;
+      if (legacy) {
+        return new Promise((resolve, reject) => legacy.call(navigator, constraints, resolve, reject));
+      }
+      return Promise.reject(new Error('ক্যামেরা API পাওয়া যায়নি। HTTPS লিংকে (যেমন GitHub Pages) খুলুন।'));
+    }
+
+    async function startCamera(videoEl, facingMode = currentFacingMode, badgeId = '') {
+      stopActiveCamera();
+      currentFacingMode = facingMode;
+
+      const attempts = [
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1920, min: 1280 }, height: { ideal: 1080, min: 720 }, frameRate: { ideal: 30 } }, audio: false },
+        { video: { facingMode: { ideal: facingMode }, width: { ideal: 1280, min: 640 }, height: { ideal: 720, min: 480 } }, audio: false },
+        { video: { facingMode: facingMode }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let stream = null;
+      let lastErr = null;
+      for (const cfg of attempts) {
+        try {
+          stream = await requestUserMediaCompat(cfg);
+          if (stream) break;
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            break;
+          }
+        }
+      }
+
+      if (!stream) {
+        throw lastErr || new Error('ক্যামেরা চালু করা যায়নি। ব্রাউজার সেটিংস থেকে Camera Allow করুন।');
+      }
+
+      activeStream = stream;
+      videoEl.classList.remove('hidden-view');
+      if (videoEl.id === 'regVideo') { regPhotoReady = false; document.getElementById('regPhotoPreview').classList.add('hidden-view'); }
+      if (videoEl.id === 'empVideo') { empPhotoReady = false; document.getElementById('empPhotoPreview').classList.add('hidden-view'); }
+      videoEl.setAttribute('playsinline', 'true');
+      videoEl.setAttribute('autoplay', 'true');
+      videoEl.muted = true;
+      videoEl.classList.toggle('mirror-video', facingMode === 'user');
+      videoEl.srcObject = stream;
+
+      await new Promise(resolve => {
+        if (videoEl.readyState >= 1) return resolve();
+        videoEl.onloadedmetadata = () => resolve();
+        setTimeout(resolve, 1500);
+      });
+
+      try {
+        await videoEl.play();
+      } catch (e) {}
+
+      if (badgeId) {
+        const badge = document.getElementById(badgeId);
+        const track = stream.getVideoTracks()[0];
+        const settings = track && track.getSettings ? track.getSettings() : {};
+        const w = settings.width || videoEl.videoWidth || 0;
+        const h = settings.height || videoEl.videoHeight || 0;
+        if (badge) {
+          badge.textContent = w && h ? `${w}×${h} HD (${facingMode === 'user' ? 'Front' : 'Back'})` : 'Camera Active';
+        }
+      }
+    }
+
+    async function ensureFaceModels() {
+      if (modelsLoaded) return true;
+      for (let i = 0; i < 20 && typeof faceapi === 'undefined'; i++) {
+        await new Promise(r => setTimeout(r, 300));
+      }
+      if (typeof faceapi === 'undefined') {
+        throw new Error('face-api.js লোড হয়নি। ইন্টারনেট সংযোগ চেক করুন।');
+      }
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(CONFIG.MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(CONFIG.MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(CONFIG.MODEL_URL)
+      ]);
+      modelsLoaded = true;
+      return true;
+    }
+
+    let regPhotoReady = false;
+    let empPhotoReady = false;
+
+    function isLocalInsecureOrigin() {
+      return location.protocol === 'content:' || location.protocol === 'file:';
+    }
+
+    function loadNativePhoto(fileInput, imgEl, videoEl, badgeId, statusEl, onLoaded) {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        stopActiveCamera();
+        videoEl.classList.add('hidden-view');
+        imgEl.src = ev.target.result;
+        imgEl.classList.remove('hidden-view');
+        imgEl.onload = () => {
+          const badge = document.getElementById(badgeId);
+          if (badge) badge.textContent = `${imgEl.naturalWidth}×${imgEl.naturalHeight} HD Photo`;
+          statusEl.textContent = 'HD ছবি তোলা হয়েছে! এখন ফেস স্ক্যান/ম্যাচ বাটনে চাপুন।';
+          onLoaded();
+        };
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function extractDescriptor(mediaEl) {
+      const det = await faceapi
+        .detectSingleFace(mediaEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 }))
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+      return det ? Array.from(det.descriptor) : null;
+    }
+
+    function generateAlliedCode(empId, descriptor) {
+      const sum = descriptor.slice(0, 16).reduce((acc, v, idx) => acc + Math.abs(v) * (idx + 7), 0);
+      const codeNum = Math.floor((sum * 100000) % 999999).toString(36).toUpperCase().padStart(4, 'X');
+      return `FM-${sanitizeKey(empId).toUpperCase()}-${codeNum}`;
+    }
+
+    // =========================================================================
+    // KEYLESS WEST BENGAL-BIASED ADDRESS AUTOCOMPLETE (NOMINATIM + PHOTON)
+    // =========================================================================
+    function attachAddressAutocomplete(inputId, dropdownId, onPick) {
+      const input = document.getElementById(inputId);
+      const dropdown = document.getElementById(dropdownId);
+      let debounceTimer = null;
+
+      input.addEventListener('input', () => {
+        const q = input.value.trim();
+        clearTimeout(debounceTimer);
+        if (q.length < 2) {
+          dropdown.classList.add('hidden-view');
+          return;
+        }
+        dropdown.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">West Bengal লোকেশন খোঁজা হচ্ছে...</div>';
+        dropdown.classList.remove('hidden-view');
+
+        debounceTimer = setTimeout(async () => {
+          try {
+            const hasWb = /west\s*bengal|পশ্চিমবঙ্গ|wb/i.test(q);
+            const wbQuery = hasWb ? q : `${q}, West Bengal`;
+
+            const [nomWb, nomIn, photWb] = await Promise.allSettled([
+              fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&limit=8&q=${encodeURIComponent(wbQuery)}`).then(r => r.json()),
+              fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=in&viewbox=85.82,27.22,89.88,21.52&bounded=0&limit=6&q=${encodeURIComponent(q)}`).then(r => r.json()),
+              fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(wbQuery)}&lat=22.9868&lon=87.8550&limit=6`).then(r => r.json())
+            ]);
+
+            const seen = new Set();
+            let items = [];
+            const pushItem = (label, lat, lng, isWb) => {
+              const clean = String(label || '').trim();
+              const key = clean.toLowerCase().slice(0, 60);
+              if (!clean || seen.has(key) || isNaN(Number(lat)) || isNaN(Number(lng))) return;
+              seen.add(key);
+              items.push({ label: clean, lat: Number(lat), lng: Number(lng), isWb });
+            };
+
+            const parseNom = list => {
+              if (!Array.isArray(list)) return;
+              list.forEach(p => {
+                const a = p.address || {};
+                const parts = [
+                  a.neighbourhood || a.suburb || a.village || a.town || a.city || p.name,
+                  a.city_district || a.county || a.state_district,
+                  a.state,
+                  a.postcode
+                ].filter(Boolean);
+                const label = parts.length >= 2 ? [...new Set(parts)].join(', ') : p.display_name;
+                const isWb = /west\s*bengal/i.test(label + ' ' + (a.state || ''));
+                pushItem(label, p.lat, p.lon, isWb);
+              });
+            };
+
+            if (nomWb.status === 'fulfilled') parseNom(nomWb.value);
+            if (nomIn.status === 'fulfilled') parseNom(nomIn.value);
+            if (photWb.status === 'fulfilled' && photWb.value && Array.isArray(photWb.value.features)) {
+              photWb.value.features.forEach(f => {
+                const p = f.properties || {};
+                const parts = [p.name, p.locality, p.district, p.city, p.county, p.state, p.postcode].filter(Boolean);
+                const label = [...new Set(parts)].join(', ');
+                const isWb = /west\s*bengal/i.test(label);
+                pushItem(label, f.geometry.coordinates[1], f.geometry.coordinates[0], isWb);
+              });
+            }
+
+            items.sort((a, b) => Number(b.isWb) - Number(a.isWb));
+            items = items.slice(0, 10);
+
+            if (!items.length) {
+              dropdown.innerHTML = '<div class="px-3 py-2 text-xs text-slate-400">কোনো লোকেশন পাওয়া যায়নি। এলাকার নাম বা পিন কোড লিখুন।</div>';
+              dropdown.classList.remove('hidden-view');
+              return;
+            }
+
+            dropdown.innerHTML = items.map((it, idx) =>
+              `<button type="button" data-idx="${idx}" class="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 border-b border-slate-100 last:border-0">${escapeHtml(it.label)}</button>`
+            ).join('');
+            dropdown.classList.remove('hidden-view');
+
+            dropdown.querySelectorAll('button').forEach(btn => {
+              btn.addEventListener('click', () => {
+                const chosen = items[Number(btn.dataset.idx)];
+                input.value = chosen.label;
+                dropdown.classList.add('hidden-view');
+                onPick(chosen.lat, chosen.lng);
+              });
+            });
+          } catch (e) {
+            dropdown.classList.add('hidden-view');
+          }
+        }, 320);
+      });
+
+      document.addEventListener('click', e => {
+        if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+          dropdown.classList.add('hidden-view');
+        }
+      });
+    }
+
+    function initPickerMap(containerId, existingMap, latInputId, lngInputId, initLat = 22.5726, initLng = 88.3639) {
+      if (existingMap) existingMap.remove();
+      const map = L.map(containerId).setView([initLat, initLng], 15);
+      L.tileLayer(CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(map);
+      const marker = L.marker([initLat, initLng], { draggable: true }).addTo(map);
+
+      function updateInputs(lat, lng) {
+        document.getElementById(latInputId).value = Number(lat).toFixed(6);
+        document.getElementById(lngInputId).value = Number(lng).toFixed(6);
+      }
+
+      updateInputs(initLat, initLng);
+      marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        updateInputs(pos.lat, pos.lng);
+      });
+      map.on('click', e => {
+        marker.setLatLng(e.latlng);
+        updateInputs(e.latlng.lat, e.latlng.lng);
+      });
+
+      setTimeout(() => map.invalidateSize(), 200);
+      return { map, marker, updateInputs };
+    }
+
+    function getLiveGps() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error('আপনার ব্রাউজারে GPS সাপোর্ট নেই।'));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          err => {
+            if (err && err.code === 1) {
+              reject(new Error('GPS পারমিশন বন্ধ আছে। HTTPS লিংক বা APK থেকে Location Allow দিন।'));
+              return;
+            }
+            // Fallback to network-assisted GPS for indoor reliability
+            navigator.geolocation.getCurrentPosition(
+              pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+              () => reject(new Error('GPS লোকেশন পাওয়া যায়নি। ফোনের Location চালু করে পুনরায় চেষ্টা করুন।')),
+              { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+            );
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    // =========================================================================
+    // VIEW SWITCHING & MODAL HELPERS
+    // =========================================================================
+    function showView(viewId) {
+      ['viewAuth', 'viewHrDashboard', 'viewEmpAttendance'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden-view', id !== viewId);
+      });
+      document.getElementById('btnLogout').classList.toggle('hidden-view', viewId === 'viewAuth');
+      if (viewId !== 'viewEmpAttendance') stopActiveCamera();
+    }
+
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.close;
+        document.getElementById(id).classList.add('hidden-view');
+        if (id === 'modalEmployee') stopActiveCamera();
+      });
+    });
+
+    document.getElementById('tabEmpLogin').addEventListener('click', () => {
+      document.getElementById('panelEmpLogin').classList.remove('hidden-view');
+      document.getElementById('panelHrLogin').classList.add('hidden-view');
+      document.getElementById('tabEmpLogin').className = 'py-3 text-sm font-semibold text-blue-700 border-b-2 border-blue-600 bg-white';
+      document.getElementById('tabHrLogin').className = 'py-3 text-sm font-semibold text-slate-500 hover:text-slate-700';
+    });
+
+    document.getElementById('tabHrLogin').addEventListener('click', () => {
+      document.getElementById('panelHrLogin').classList.remove('hidden-view');
+      document.getElementById('panelEmpLogin').classList.add('hidden-view');
+      document.getElementById('tabHrLogin').className = 'py-3 text-sm font-semibold text-blue-700 border-b-2 border-blue-600 bg-white';
+      document.getElementById('tabEmpLogin').className = 'py-3 text-sm font-semibold text-slate-500 hover:text-slate-700';
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+      currentEmployee = null;
+      currentEmpGps = null;
+      stopActiveCamera();
+      showView('viewAuth');
+      showToast('লগআউট সফল হয়েছে।');
+    });
+
+    // =========================================================================
+    // HR LOGIN & EMAIL OTP RESET
+    // =========================================================================
+    document.getElementById('btnHrLoginSubmit').addEventListener('click', async () => {
+      const username = document.getElementById('hrUsername').value.trim();
+      const password = document.getElementById('hrPassword').value;
+      if (!username || !password) return showToast('Username ও Password দিন।', true);
+
+      const btn = document.getElementById('btnHrLoginSubmit');
+      btn.disabled = true;
+      try {
+        showToast('HR লগইন যাচাই হচ্ছে...');
+        const res = await callGasApi({ action: 'hrLogin', username, password });
+        if (res.status === 'success') {
+          showToast(res.message);
+          showView('viewHrDashboard');
+          loadDashboardData();
+        } else {
+          showToast(res.message, true);
+        }
+      } catch (err) {
+        showToast('কানেকশন এরর: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnOpenOtpReset').addEventListener('click', () => {
+      document.getElementById('otpCode').value = '';
+      document.getElementById('otpNewPassword').value = '';
+      document.getElementById('otpStep2').classList.add('hidden-view');
+      document.getElementById('modalOtpReset').classList.remove('hidden-view');
+    });
+
+    document.getElementById('btnSendOtp').addEventListener('click', async () => {
+      const email = document.getElementById('otpEmail').value.trim();
+      if (!email) return showToast('ইমেইল লিখুন।', true);
+
+      const btn = document.getElementById('btnSendOtp');
+      btn.disabled = true;
+      try {
+        const res = await callGasApi({ action: 'sendOtp', email });
+        showToast(res.message, res.status !== 'success');
+        if (res.status === 'success') {
+          document.getElementById('otpStep2').classList.remove('hidden-view');
+        }
+      } catch (err) {
+        showToast('OTP পাঠাতে সমস্যা: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnVerifyResetPass').addEventListener('click', async () => {
+      const email = document.getElementById('otpEmail').value.trim();
+      const otp = document.getElementById('otpCode').value.trim();
+      const newPassword = document.getElementById('otpNewPassword').value;
+
+      const btn = document.getElementById('btnVerifyResetPass');
+      btn.disabled = true;
+      try {
+        const res = await callGasApi({ action: 'resetPassword', email, otp, newPassword });
+        showToast(res.message, res.status !== 'success');
+        if (res.status === 'success') {
+          document.getElementById('modalOtpReset').classList.add('hidden-view');
+        }
+      } catch (err) {
+        showToast('রিসেট ব্যর্থ: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // HR DASHBOARD RENDER & TABS
+    // =========================================================================
+    async function loadDashboardData() {
+      try {
+        const res = await callGasApi({ action: 'getDashboardData' });
+        if (res.status === 'success') {
+          dashboardCache.offices = res.offices || [];
+          dashboardCache.employees = res.employees || [];
+          dashboardCache.attendance = res.todayAttendance || [];
+          renderDashboard(dashboardCache.offices, dashboardCache.employees, dashboardCache.attendance);
+        }
+      } catch (err) {
+        showToast('ড্যাশবোর্ড লোড ব্যর্থ: ' + err.message, true);
+      }
+    }
+
+    function renderDashboard(offices, employees, attendance) {
+      document.getElementById('countOffices').textContent = offices.length;
+      document.getElementById('countEmployees').textContent = employees.length;
+      document.getElementById('countAttendance').textContent = attendance.length;
+
+      document.getElementById('hrPanelOffices').innerHTML = offices.length
+        ? offices.map(o => `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-slate-800 text-sm">${escapeHtml(o.officeName)}</div>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">${escapeHtml(o.officeId)}</span>
+            </div>
+            <div class="text-xs text-slate-500">${escapeHtml(o.address)}</div>
+            <div class="text-xs text-slate-600 pt-1">ফোন: ${escapeHtml(o.phone)} | ইমেইল: ${escapeHtml(o.email || '-')}</div>
+            <div class="text-[11px] text-slate-400">Pinpoint: ${Number(o.lat).toFixed(5)}, ${Number(o.lng).toFixed(5)}</div>
+          </div>`).join('')
+        : '<div class="col-span-2 text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">কোনো অফিস প্রোফাইল তৈরি করা হয়নি।</div>';
+
+      document.getElementById('hrPanelEmployees').innerHTML = employees.length
+        ? employees.map(e => `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-slate-800 text-sm">${escapeHtml(e.name)}</div>
+              <span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">${escapeHtml(e.employeeId)}</span>
+            </div>
+            <div class="text-xs text-slate-600">${escapeHtml(e.department)} • ${escapeHtml(e.mobile)}</div>
+            <div class="text-xs text-slate-500">Late After: ${escapeHtml(e.entryEndTime)} | Exit: ${escapeHtml(e.exitTime)}</div>
+            <div class="text-[11px] text-emerald-700 font-semibold">Allied Code: ${escapeHtml(e.alliedFaceCode || 'Pending')}</div>
+          </div>`).join('')
+        : '<div class="col-span-2 text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">কোনো এমপ্লয়ি যুক্ত করা হয়নি।</div>';
+
+      document.getElementById('attendanceTableBody').innerHTML = attendance.length
+        ? attendance.map(a => `
+          <tr>
+            <td class="p-3 font-semibold">${escapeHtml(a.entryTime)}</td>
+            <td class="p-3"><div class="font-semibold">${escapeHtml(a.name)}</div><div class="text-[11px] text-slate-400">${escapeHtml(a.employeeId)}</div></td>
+            <td class="p-3">${escapeHtml(a.department)}</td>
+            <td class="p-3">${Number(a.distanceMeters || 0)}m</td>
+            <td class="p-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${a.lateStatus === 'Late' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${escapeHtml(a.lateStatus)}</span></td>
+          </tr>`).join('')
+        : '<tr><td colspan="5" class="p-6 text-center text-slate-400">আজকের কোনো হাজিরা এখনো রেকর্ড হয়নি।</td></tr>';
+    }
+
+    function setHrTab(active) {
+      const map = {
+        offices: ['hrTabOffices', 'hrPanelOffices'],
+        employees: ['hrTabEmployees', 'hrPanelEmployees'],
+        attendance: ['hrTabAttendance', 'hrPanelAttendance']
+      };
+      Object.keys(map).forEach(k => {
+        const [btnId, panelId] = map[k];
+        const isSel = k === active;
+        document.getElementById(panelId).classList.toggle('hidden-view', !isSel);
+        document.getElementById(btnId).className = isSel
+          ? 'px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white whitespace-nowrap'
+          : 'px-4 py-2 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 whitespace-nowrap';
+      });
+    }
+
+    document.getElementById('hrTabOffices').addEventListener('click', () => setHrTab('offices'));
+    document.getElementById('hrTabEmployees').addEventListener('click', () => setHrTab('employees'));
+    document.getElementById('hrTabAttendance').addEventListener('click', () => setHrTab('attendance'));
+    document.getElementById('btnRefreshDashboard').addEventListener('click', loadDashboardData);
+
+    // =========================================================================
+    // OFFICE PROFILE CREATION MODAL
+    // =========================================================================
+    document.getElementById('btnOpenOfficeModal').addEventListener('click', () => {
+      ['offName', 'offAddress', 'offPhone', 'offEmail', 'offUsername', 'offPassword'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      document.getElementById('modalOffice').classList.remove('hidden-view');
+      const res = initPickerMap('officeMap', officeMap, 'offLat', 'offLng');
+      officeMap = res.map;
+      officeMarker = res.marker;
+    });
+
+    document.getElementById('btnOffGps').addEventListener('click', async () => {
+      try {
+        const pos = await getLiveGps();
+        officeMap.setView([pos.lat, pos.lng], 16);
+        officeMarker.setLatLng([pos.lat, pos.lng]);
+        document.getElementById('offLat').value = pos.lat.toFixed(6);
+        document.getElementById('offLng').value = pos.lng.toFixed(6);
+        showToast('বর্তমান GPS পিনপয়েন্ট সেট হয়েছে।');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    attachAddressAutocomplete('offAddress', 'offAddressDropdown', (lat, lng) => {
+      if (officeMap && officeMarker) {
+        officeMap.setView([lat, lng], 16);
+        officeMarker.setLatLng([lat, lng]);
+        document.getElementById('offLat').value = Number(lat).toFixed(6);
+        document.getElementById('offLng').value = Number(lng).toFixed(6);
+      }
+    });
+
+    document.getElementById('btnSaveOffice').addEventListener('click', async () => {
+      const payload = {
+        action: 'createOffice',
+        officeName: document.getElementById('offName').value.trim(),
+        address: document.getElementById('offAddress').value.trim(),
+        phone: document.getElementById('offPhone').value.trim(),
+        email: document.getElementById('offEmail').value.trim(),
+        username: document.getElementById('offUsername').value.trim(),
+        password: document.getElementById('offPassword').value,
+        lat: Number(document.getElementById('offLat').value),
+        lng: Number(document.getElementById('offLng').value)
+      };
+
+      if (!payload.officeName || !payload.address || !payload.phone) {
+        return showToast('অফিসের নাম, ঠিকানা ও ফোন নম্বর দিন।', true);
+      }
+
+      const btn = document.getElementById('btnSaveOffice');
+      btn.disabled = true;
+      try {
+        const res = await callGasApi(payload);
+        showToast(res.message, res.status !== 'success');
+        if (res.status === 'success') {
+          document.getElementById('modalOffice').classList.add('hidden-view');
+          loadDashboardData();
+        }
+      } catch (err) {
+        showToast('অফিস সেভ ব্যর্থ: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // EMPLOYEE CREATION + STEP 2 FACE MAPPING WIZARD (FIREBASE + GAS SPLIT)
+    // =========================================================================
+    document.getElementById('btnOpenEmployeeModal').addEventListener('click', () => {
+      ['empName', 'empId', 'empMobile', 'empPassword', 'empEmail', 'empAddress'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      const deptSel = document.getElementById('empDept');
+      deptSel.innerHTML = dashboardCache.offices.length
+        ? dashboardCache.offices.map(o => `<option value="${o.officeName}" data-lat="${o.lat}" data-lng="${o.lng}">${o.officeName}</option>`).join('')
+        : '<option value="General">General Department</option>';
+
+      document.getElementById('empStep1').classList.remove('hidden-view');
+      document.getElementById('empStep2').classList.add('hidden-view');
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন';
+      document.getElementById('alliedCodeBox').classList.add('hidden-view');
+      document.getElementById('btnSubmitEmployeeAll').disabled = true;
+      capturedDescriptor = null;
+      capturedAlliedCode = '';
+      regPhotoReady = false;
+      document.getElementById('regPhotoPreview').classList.add('hidden-view');
+      document.getElementById('regVideo').classList.remove('hidden-view');
+
+      document.getElementById('modalEmployee').classList.remove('hidden-view');
+      const firstOff = dashboardCache.offices[0];
+      const res = initPickerMap('empMap', empMap, 'empLat', 'empLng', firstOff ? firstOff.lat : 22.5726, firstOff ? firstOff.lng : 88.3639);
+      empMap = res.map;
+      empMarker = res.marker;
+    });
+
+    document.getElementById('empDept').addEventListener('change', e => {
+      const opt = e.target.selectedOptions[0];
+      if (opt && opt.dataset.lat && opt.dataset.lng && empMap && empMarker) {
+        const lat = Number(opt.dataset.lat), lng = Number(opt.dataset.lng);
+        empMap.setView([lat, lng], 16);
+        empMarker.setLatLng([lat, lng]);
+        document.getElementById('empLat').value = lat.toFixed(6);
+        document.getElementById('empLng').value = lng.toFixed(6);
+      }
+    });
+
+    document.getElementById('btnEmpGps').addEventListener('click', async () => {
+      try {
+        const pos = await getLiveGps();
+        empMap.setView([pos.lat, pos.lng], 16);
+        empMarker.setLatLng([pos.lat, pos.lng]);
+        document.getElementById('empLat').value = pos.lat.toFixed(6);
+        document.getElementById('empLng').value = pos.lng.toFixed(6);
+        showToast('GPS লোকেশন সেট হয়েছে।');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    attachAddressAutocomplete('empAddress', 'empAddressDropdown', () => {
+      showToast('ঠিকানা নির্বাচিত হয়েছে।');
+    });
+
+    document.getElementById('btnEmpSaveProceed').addEventListener('click', async () => {
+      const cleanId = sanitizeKey(document.getElementById('empId').value);
+      const draft = {
+        department: document.getElementById('empDept').value,
+        name: document.getElementById('empName').value.trim(),
+        employeeId: cleanId,
+        mobile: document.getElementById('empMobile').value.trim(),
+        password: document.getElementById('empPassword').value,
+        email: document.getElementById('empEmail').value.trim(),
+        address: document.getElementById('empAddress').value.trim(),
+        entryEndTime: document.getElementById('empEntryEnd').value,
+        exitTime: document.getElementById('empExitTime').value,
+        lat: Number(document.getElementById('empLat').value),
+        lng: Number(document.getElementById('empLng').value)
+      };
+
+      if (!draft.name || draft.employeeId.length < 2 || !draft.mobile || !draft.password) {
+        return showToast('নাম, Employee ID (কমপক্ষে ২ অক্ষর), মোবাইল নম্বর ও পাসওয়ার্ড আবশ্যক।', true);
+      }
+
+      pendingEmpDraft = draft;
+      document.getElementById('empStep1').classList.add('hidden-view');
+      document.getElementById('empStep2').classList.remove('hidden-view');
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ২ / ২: ক্যামেরা ফেস ম্যাপিং ও Allied Code';
+
+      const statusEl = document.getElementById('regFaceStatus');
+      statusEl.textContent = 'AI মডেল ও HD ক্যামেরা চালু হচ্ছে...';
+      try {
+        await ensureFaceModels();
+        await startCamera(document.getElementById('regVideo'), 'user', 'regCamResBadge');
+        statusEl.textContent = 'HD ক্যামেরা প্রস্তুত! ক্যামেরার দিকে তাকিয়ে ফেস ম্যাপিং বাটনে চাপুন।';
+      } catch (err) {
+        statusEl.textContent = isLocalInsecureOrigin() ? 'ফোন ফাইল (content://) থেকে লাইভ ক্যামেরা ব্লক থাকে। হলুদ "ফোন ক্যামেরা (HD)" বাটনে চাপুন বা GitHub Pages-এ খুলুন।' : ('ক্যামেরা চালু হয়নি: ' + err.message);
+      }
+    });
+
+    document.getElementById('btnBackToStep1').addEventListener('click', () => {
+      stopActiveCamera();
+      document.getElementById('empStep2').classList.add('hidden-view');
+      document.getElementById('empStep1').classList.remove('hidden-view');
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন';
+    });
+
+    document.getElementById('btnCaptureFaceMap').addEventListener('click', async () => {
+      const statusEl = document.getElementById('regFaceStatus');
+      statusEl.textContent = 'ফেস ম্যাপিং স্ক্যান হচ্ছে...';
+      try {
+        await ensureFaceModels();
+        let sourceEl = document.getElementById('regVideo');
+        if (regPhotoReady) {
+          sourceEl = document.getElementById('regPhotoPreview');
+        } else if (!activeStream) {
+          await startCamera(sourceEl, currentFacingMode, 'regCamResBadge');
+        }
+        const desc = await extractDescriptor(sourceEl);
+        if (!desc) {
+          statusEl.textContent = 'স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার চেষ্টা করুন।';
+          return;
+        }
+        capturedDescriptor = desc;
+        capturedAlliedCode = generateAlliedCode(pendingEmpDraft.employeeId, desc);
+        document.getElementById('alliedCodeDisplay').textContent = capturedAlliedCode;
+        document.getElementById('alliedCodeBox').classList.remove('hidden-view');
+        document.getElementById('btnSubmitEmployeeAll').disabled = false;
+        statusEl.textContent = 'ফেস ম্যাপিং সম্পন্ন! এখন Submit করুন।';
+      } catch (err) {
+        statusEl.textContent = 'স্ক্যান এরর: ' + err.message;
+      }
+    });
+
+    document.getElementById('btnSubmitEmployeeAll').addEventListener('click', async () => {
+      if (!pendingEmpDraft || !capturedDescriptor) return;
+
+      const btn = document.getElementById('btnSubmitEmployeeAll');
+      btn.disabled = true;
+
+      const firebasePayload = {
+        name: pendingEmpDraft.name,
+        employeeId: pendingEmpDraft.employeeId,
+        alliedFaceCode: capturedAlliedCode,
+        faceDescriptor: capturedDescriptor,
+        locationPinpoint: { lat: pendingEmpDraft.lat, lng: pendingEmpDraft.lng },
+        updatedAt: new Date().toISOString()
+      };
+
+      const gasPayload = Object.assign({ action: 'createEmployee', alliedFaceCode: capturedAlliedCode }, pendingEmpDraft);
+
+      try {
+        showToast('Firebase ও Google Sheet-এ ডাটা সেভ হচ্ছে...');
+        await fbPut('employees/' + encodeURIComponent(pendingEmpDraft.employeeId), firebasePayload);
+        const res = await callGasApi(gasPayload);
+        if (res.status === 'success') {
+          stopActiveCamera();
+          document.getElementById('modalEmployee').classList.add('hidden-view');
+          loadDashboardData();
+          showToast('সফল! ফেস ম্যাপিং Firebase-এ ও বাকি প্রোফাইল GAS-এ সেভ হয়েছে।');
+        } else {
+          showToast(res.message, true);
+          btn.disabled = false;
+        }
+      } catch (err) {
+        showToast('সেভ ব্যর্থ: ' + err.message, true);
+        btn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // EMPLOYEE ATTENDANCE WORKFLOW (LOGIN -> 700-800m GPS -> FACE -> FB -> GAS -> WIPE)
+    // =========================================================================
+    document.getElementById('btnEmpLoginSubmit').addEventListener('click', async () => {
+      const mobile = document.getElementById('empLoginMobile').value.trim();
+      const password = document.getElementById('empLoginPassword').value;
+      if (!mobile || !password) return showToast('মোবাইল নম্বর ও পাসওয়ার্ড দিন।', true);
+
+      const btn = document.getElementById('btnEmpLoginSubmit');
+      btn.disabled = true;
+      try {
+        showToast('লগইন যাচাই হচ্ছে...');
+        const res = await callGasApi({ action: 'employeeLogin', mobile, password });
+        if (res.status === 'success') {
+          currentEmployee = res.employee;
+          openEmployeeAttendanceScreen();
+        } else {
+          showToast(res.message, true);
+        }
+      } catch (err) {
+        showToast('লগইন এরর: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function openEmployeeAttendanceScreen() {
+      showView('viewEmpAttendance');
+      document.getElementById('empDisplayName').textContent = currentEmployee.name;
+      document.getElementById('empDisplayMeta').textContent = `${currentEmployee.employeeId} • ${currentEmployee.department}`;
+      document.getElementById('empGeoBlockedBox').classList.add('hidden-view');
+      document.getElementById('empFaceBox').classList.add('hidden-view');
+      document.getElementById('empSyncPipeline').classList.add('hidden-view');
+      empPhotoReady = false;
+      document.getElementById('empPhotoPreview').classList.add('hidden-view');
+      document.getElementById('empVideo').classList.remove('hidden-view');
+      document.getElementById('btnVerifyFaceAttend').disabled = false;
+
+      await verifyEmployeeGeofence();
+    }
+
+    async function verifyEmployeeGeofence() {
+      const badge = document.getElementById('empGeoBadge');
+      badge.textContent = 'GPS যাচাই হচ্ছে...';
+      badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+
+      try {
+        const gps = await getLiveGps();
+        currentEmpGps = gps;
+        const dist = Math.round(haversineMeters(gps.lat, gps.lng, currentEmployee.lat, currentEmployee.lng));
+        document.getElementById('empDistanceVal').textContent = `${dist} মিটার`;
+        document.getElementById('empCoordsInfo').textContent = `আপনার GPS: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)} | অফিস: ${Number(currentEmployee.lat).toFixed(5)}, ${Number(currentEmployee.lng).toFixed(5)}`;
+
+        if (dist <= CONFIG.MAX_ALLOWED_METERS) {
+          badge.textContent = 'লোকেশন অনুমোদিত';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+          document.getElementById('empGeoBlockedBox').classList.add('hidden-view');
+          document.getElementById('empFaceBox').classList.remove('hidden-view');
+          document.getElementById('btnVerifyFaceAttend').disabled = false;
+
+          const faceStatus = document.getElementById('empFaceStatus');
+          faceStatus.textContent = 'ফেস ম্যাচিং HD ক্যামেরা চালু হচ্ছে...';
+          try {
+            await ensureFaceModels();
+            await startCamera(document.getElementById('empVideo'), 'user', 'empCamResBadge');
+            faceStatus.textContent = 'লোকেশন যাচাই সফল! এখন Face Match বাটনে চাপুন।';
+          } catch (camErr) {
+            faceStatus.textContent = isLocalInsecureOrigin() ? 'ফোন ফাইল (content://) থেকে লাইভ ক্যামেরা ব্লক থাকে। হলুদ "ফোন ক্যামেরা (HD)" বাটনে চাপুন বা GitHub Pages-এ খুলুন।' : ('ক্যামেরা চালু হয়নি: ' + camErr.message);
+          }
+        } else {
+          badge.textContent = 'সীমার বাইরে (' + dist + 'm)';
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800';
+          document.getElementById('empGeoBlockedBox').classList.remove('hidden-view');
+          document.getElementById('empFaceBox').classList.add('hidden-view');
+          stopActiveCamera();
+        }
+      } catch (err) {
+        badge.textContent = 'GPS ত্রুটি';
+        badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800';
+        document.getElementById('empGeoBlockedBox').classList.remove('hidden-view');
+        showToast(err.message, true);
+      }
+    }
+
+    document.getElementById('btnRecheckGps').addEventListener('click', verifyEmployeeGeofence);
+
+    document.getElementById('btnVerifyFaceAttend').addEventListener('click', async () => {
+      const btn = document.getElementById('btnVerifyFaceAttend');
+      const faceStatus = document.getElementById('empFaceStatus');
+      btn.disabled = true;
+      faceStatus.textContent = 'Firebase থেকে ফেস ডাটা এনে ম্যাচ করা হচ্ছে...';
+
+      try {
+        await ensureFaceModels();
+        let sourceEl = document.getElementById('empVideo');
+        if (empPhotoReady) {
+          sourceEl = document.getElementById('empPhotoPreview');
+        } else if (!activeStream) {
+          await startCamera(sourceEl, currentFacingMode, 'empCamResBadge');
+        }
+
+        const empKey = encodeURIComponent(sanitizeKey(currentEmployee.employeeId));
+        const fbEmp = await fbGet('employees/' + empKey);
+        if (!fbEmp || !fbEmp.faceDescriptor) {
+          throw new Error('Firebase-এ এই এমপ্লয়ির ফেস ম্যাপিং পাওয়া যায়নি।');
+        }
+
+        const liveDesc = await extractDescriptor(sourceEl);
+        if (!liveDesc) {
+          faceStatus.textContent = 'ক্যামেরায় স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার চেষ্টা করুন।';
+          btn.disabled = false;
+          return;
+        }
+
+        const labeled = new faceapi.LabeledFaceDescriptors(currentEmployee.employeeId, [new Float32Array(fbEmp.faceDescriptor)]);
+        const matcher = new faceapi.FaceMatcher([labeled], 0.5);
+        const best = matcher.findBestMatch(new Float32Array(liveDesc));
+
+        if (best.label !== currentEmployee.employeeId) {
+          faceStatus.textContent = 'মুখ মেলেনি (Face Not Matched)!';
+          showToast('ফেস ম্যাচ করেনি।', true);
+          btn.disabled = false;
+          return;
+        }
+
+        const alliedCode = fbEmp.alliedFaceCode || currentEmployee.alliedFaceCode || '';
+        faceStatus.textContent = 'ফেস ম্যাচ সফল! হাজিরা Firebase ও GAS-এ পাঠানো হচ্ছে...';
+        await runFirebaseToGasAttendanceSync(alliedCode);
+      } catch (err) {
+        faceStatus.textContent = 'ত্রুটি: ' + err.message;
+        showToast(err.message, true);
+        btn.disabled = false;
+      }
+    });
+
+    async function runFirebaseToGasAttendanceSync(alliedCode) {
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+      if (!currentEmpGps) {
+        throw new Error('GPS লোকেশন পাওয়া যায়নি। পুনরায় GPS চেক করুন।');
+      }
+      const dist = Math.round(haversineMeters(currentEmpGps.lat, currentEmpGps.lng, currentEmployee.lat, currentEmployee.lng));
+      if (dist > CONFIG.MAX_ALLOWED_METERS) {
+        throw new Error('অফিস থেকে দূরত্ব ' + dist + ' মিটার (অনুমোদিত সীমা ৮০০ মিটার)।');
+      }
+
+      const payload = {
+        action: 'syncAttendance',
+        date: dateStr,
+        entryTime: timeStr,
+        employeeId: currentEmployee.employeeId,
+        name: currentEmployee.name,
+        department: currentEmployee.department,
+        entryEndTime: currentEmployee.entryEndTime || '10:15',
+        captureLat: Number(currentEmpGps.lat),
+        captureLng: Number(currentEmpGps.lng),
+        distanceMeters: dist,
+        alliedFaceCode: alliedCode
+      };
+
+      lastPendingPayload = payload;
+      lastPendingFirebaseKey = `${sanitizeKey(currentEmployee.employeeId)}_${Date.now()}`;
+
+      document.getElementById('empSyncPipeline').classList.remove('hidden-view');
+      document.getElementById('btnRetrySync').classList.add('hidden-view');
+      const s1 = document.getElementById('stepFbSave');
+      const s2 = document.getElementById('stepGasSync');
+      const s3 = document.getElementById('stepFbWipe');
+      s1.className = s2.className = s3.className = 'text-slate-600';
+
+      // STEP 1: Keep attendance in Firebase first
+      s1.textContent = '১. Firebase-এ অস্থায়ী সেভ: চলছে...';
+      await fbPut('pending_attendance/' + encodeURIComponent(lastPendingFirebaseKey), payload);
+      s1.textContent = '১. Firebase-এ অস্থায়ী সেভ: সফল ✓';
+      s1.className = 'text-emerald-700 font-semibold';
+
+      // STEP 2 & 3: Send to GAS, then Wipe Firebase on success
+      await transferPendingToGas(s2, s3);
+    }
+
+    async function transferPendingToGas(s2, s3) {
+      s2.textContent = '২. Google Sheet (GAS)-এ ট্রান্সফার: চলছে...';
+      try {
+        const res = await callGasApi(lastPendingPayload);
+        if (res.status === 'success' || res.wipeFirebase) {
+          s2.textContent = '২. Google Sheet (GAS)-এ ট্রান্সফার: সফল ✓';
+          s2.className = 'text-emerald-700 font-semibold';
+
+          s3.textContent = '৩. Firebase অস্থায়ী ডাটা Wipe: চলছে...';
+          if (lastPendingFirebaseKey) {
+            await fbDelete('pending_attendance/' + encodeURIComponent(lastPendingFirebaseKey));
+          }
+          s3.textContent = '৩. Firebase অস্থায়ী ডাটা Wipe: সম্পন্ন ✓';
+          s3.className = 'text-emerald-700 font-semibold';
+          document.getElementById('empFaceStatus').textContent = res.message;
+          showToast(res.message);
+          stopActiveCamera();
+        } else {
+          throw new Error(res.message || 'GAS ট্রান্সফার ব্যর্থ');
+        }
+      } catch (err) {
+        s2.textContent = '২. Google Sheet ট্রান্সফার ব্যর্থ (Firebase-এ নিরাপদ আছে)';
+        s2.className = 'text-rose-600 font-semibold';
+        document.getElementById('btnRetrySync').classList.remove('hidden-view');
+        showToast('GAS সিঙ্ক ব্যর্থ: ' + err.message, true);
+      }
+    }
+
+    document.getElementById('btnRetrySync').addEventListener('click', () => {
+      transferPendingToGas(document.getElementById('stepGasSync'), document.getElementById('stepFbWipe'));
+    });
+
+    // =========================================================================
+    // FORCE CAMERA START & SWITCH CAMERA CONTROLS
+    // =========================================================================
+    document.getElementById('btnRegForceCam').addEventListener('click', async () => {
+      const statusEl = document.getElementById('regFaceStatus');
+      statusEl.textContent = 'হাই-রেজোলিউশন ক্যামেরা চালু হচ্ছে...';
+      try {
+        await ensureFaceModels();
+        await startCamera(document.getElementById('regVideo'), currentFacingMode, 'regCamResBadge');
+        statusEl.textContent = 'HD ক্যামেরা চালু হয়েছে! মুখ স্ক্যান করুন।';
+      } catch (err) {
+        statusEl.textContent = 'ক্যামেরা ত্রুটি: ' + err.message;
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('btnRegSwitchCam').addEventListener('click', async () => {
+      const nextMode = currentFacingMode === 'user' ? 'environment' : 'user';
+      try {
+        await startCamera(document.getElementById('regVideo'), nextMode, 'regCamResBadge');
+        showToast(nextMode === 'user' ? 'ফ্রন্ট ক্যামেরা চালু হয়েছে।' : 'ব্যাক ক্যামেরা চালু হয়েছে।');
+      } catch (err) {
+        showToast('ক্যামেরা বদলানো যায়নি: ' + err.message, true);
+      }
+    });
+
+    document.getElementById('btnEmpForceCam').addEventListener('click', async () => {
+      const statusEl = document.getElementById('empFaceStatus');
+      statusEl.textContent = 'হাই-রেজোলিউশন ক্যামেরা চালু হচ্ছে...';
+      try {
+        await ensureFaceModels();
+        await startCamera(document.getElementById('empVideo'), currentFacingMode, 'empCamResBadge');
+        statusEl.textContent = 'HD ক্যামেরা চালু হয়েছে! এখন Face Match বাটনে চাপুন।';
+      } catch (err) {
+        statusEl.textContent = 'ক্যামেরা ত্রুটি: ' + err.message;
+        showToast(err.message, true);
+      }
+    });
+
+    // Native Android HD Camera Fallback (works even on content:// or file://)
+    document.getElementById('btnRegNativeCam').addEventListener('click', () => {
+      document.getElementById('regNativeCamInput').value = '';
+      document.getElementById('regNativeCamInput').click();
+    });
+    document.getElementById('regNativeCamInput').addEventListener('change', e => {
+      loadNativePhoto(
+        e.target,
+        document.getElementById('regPhotoPreview'),
+        document.getElementById('regVideo'),
+        'regCamResBadge',
+        document.getElementById('regFaceStatus'),
+        () => { regPhotoReady = true; }
+      );
+    });
+
+    document.getElementById('btnEmpNativeCam').addEventListener('click', () => {
+      document.getElementById('empNativeCamInput').value = '';
+      document.getElementById('empNativeCamInput').click();
+    });
+    document.getElementById('empNativeCamInput').addEventListener('change', e => {
+      loadNativePhoto(
+        e.target,
+        document.getElementById('empPhotoPreview'),
+        document.getElementById('empVideo'),
+        'empCamResBadge',
+        document.getElementById('empFaceStatus'),
+        () => { empPhotoReady = true; }
+      );
+    });
+
+    document.getElementById('btnEmpSwitchCam').addEventListener('click', async () => {
+      const nextMode = currentFacingMode === 'user' ? 'environment' : 'user';
+      try {
+        await startCamera(document.getElementById('empVideo'), nextMode, 'empCamResBadge');
+        showToast(nextMode === 'user' ? 'ফ্রন্ট ক্যামেরা চালু হয়েছে।' : 'ব্যাক ক্যামেরা চালু হয়েছে।');
+      } catch (err) {
+        showToast('ক্যামেরা বদলানো যায়নি: ' + err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
