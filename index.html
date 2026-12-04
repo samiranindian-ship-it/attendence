@@ -18,6 +18,8 @@
     .map-box { height: 220px; width: 100%; border-radius: 12px; z-index: 1; }
     .dropdown-list { max-height: 200px; overflow-y: auto; z-index: 50; }
     .hidden-view { display: none !important; }
+    .face-overlay-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+    .map-popup-box { height: 60vh; min-height: 340px; width: 100%; border-radius: 12px; z-index: 1; }
   </style>
 </head>
 <body class="min-h-screen pb-10">
@@ -170,9 +172,11 @@
         <div id="empFaceBox" class="hidden-view space-y-3">
           <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden">
             <video id="empVideo" class="w-full h-full object-cover mirror-video" autoplay muted playsinline></video>
+            <canvas id="empOverlayCanvas" class="face-overlay-canvas"></canvas>
             <img id="empPhotoPreview" alt="Captured Face" class="hidden-view w-full h-full object-cover">
             <input id="empNativeCamInput" type="file" accept="image/*" capture="user" class="hidden">
-            <span id="empCamResBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+            <span id="empCamResBadge" class="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+            <span id="empBlinkBadge" class="absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-md bg-slate-900/80 text-amber-300 text-[11px] font-bold">পলক: ০ / ৩</span>
             <div class="absolute bottom-2 right-2 flex flex-wrap justify-end gap-1.5">
               <button id="btnEmpNativeCam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold">ফোন ক্যামেরা (HD)</button>
               <button id="btnEmpSwitchCam" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white text-[11px] font-semibold">ক্যামেরা বদলান</button>
@@ -235,7 +239,7 @@
   <div id="modalOffice" class="hidden-view fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold">নতুন অফিস / ডিপার্টমেন্ট প্রোফাইল</h3>
+        <h3 id="modalOfficeTitle" class="text-base font-bold">নতুন অফিস / ডিপার্টমেন্ট প্রোফাইল</h3>
         <button data-close="modalOffice" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
@@ -264,12 +268,43 @@
           <label class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
           <input id="offPassword" type="password" placeholder="পাসওয়ার্ড" class="w-full px-3 py-2 rounded-xl border border-slate-300">
         </div>
+        <div id="offOtpPassBox" class="hidden-view sm:col-span-2 bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-amber-900">অফিস পাসওয়ার্ড রিসেট (Email OTP যাচাই বাধ্যতামূলক)</div>
+              <div class="text-[11px] text-amber-700">পাসওয়ার্ড বদলাতে আগে অফিসের ইমেইলে OTP পাঠিয়ে কনফার্ম করুন।</div>
+            </div>
+            <button id="btnOffSendOtp" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap">ইমেইলে OTP পাঠান</button>
+          </div>
+          <div id="offOtpStatusMsg" class="hidden-view text-[11px] font-semibold text-emerald-700"></div>
+          <div id="offOtpStep2" class="hidden-view grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-amber-200">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">৬ সংখ্যার OTP</label>
+              <input id="offOtpCode" type="text" maxlength="6" placeholder="123456" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">নতুন পাসওয়ার্ড</label>
+              <input id="offOtpNewPassword" type="password" placeholder="নতুন পাসওয়ার্ড লিখুন" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs">
+            </div>
+            <div class="sm:col-span-2">
+              <button id="btnOffVerifyResetPass" type="button" class="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">OTP কনফার্ম ও পাসওয়ার্ড রিসেট করুন</button>
+            </div>
+          </div>
+        </div>
         <div class="sm:col-span-2 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
             <label class="text-xs font-semibold text-slate-600">Office Geo Location Pinpoint</label>
-            <button id="btnOffGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">আমার বর্তমান GPS নিন</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnOffGoogleMaps" type="button" class="text-xs text-emerald-700 font-semibold hover:underline">Google Maps অ্যাপ / পপ-আপ</button>
+              <button id="btnOffFullMapPopup" type="button" class="text-xs text-indigo-600 font-semibold hover:underline">বড় ম্যাপ পয়েন্টিং</button>
+              <button id="btnOffGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">আমার বর্তমান GPS নিন</button>
+            </div>
           </div>
           <div id="officeMap" class="map-box border border-slate-300"></div>
+          <div class="flex gap-1.5">
+            <input id="offGmapLink" type="text" placeholder="Google Maps লিংক বা Lat, Lng পেস্ট করুন (যেমন: 22.5726, 88.3639)" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+            <button id="btnOffApplyGmap" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap">পিন বসান</button>
+          </div>
           <div class="grid grid-cols-2 gap-2">
             <input id="offLat" type="text" readonly placeholder="Latitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
             <input id="offLng" type="text" readonly placeholder="Longitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
@@ -287,7 +322,7 @@
     <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold">নতুন এমপ্লয়ি প্রোফাইল তৈরি</h3>
+          <h3 id="modalEmployeeTitle" class="text-base font-bold">নতুন এমপ্লয়ি প্রোফাইল তৈরি</h3>
           <p id="empWizardStepLabel" class="text-xs text-blue-600 font-semibold">ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন</p>
         </div>
         <button data-close="modalEmployee" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
@@ -333,18 +368,27 @@
           <input id="empExitTime" type="time" value="18:00" class="w-full px-3 py-2 rounded-xl border border-slate-300">
         </div>
         <div class="sm:col-span-2 space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
             <label class="text-xs font-semibold text-slate-600">Select GeoLocation (হাজিরার পিনপয়েন্ট)</label>
-            <button id="btnEmpGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">বর্তমান GPS নিন</button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btnEmpGoogleMaps" type="button" class="text-xs text-emerald-700 font-semibold hover:underline">Google Maps অ্যাপ / পপ-আপ</button>
+              <button id="btnEmpFullMapPopup" type="button" class="text-xs text-indigo-600 font-semibold hover:underline">বড় ম্যাপ পয়েন্টিং</button>
+              <button id="btnEmpGps" type="button" class="text-xs text-blue-600 font-semibold hover:underline">বর্তমান GPS নিন</button>
+            </div>
           </div>
           <div id="empMap" class="map-box border border-slate-300"></div>
+          <div class="flex gap-1.5">
+            <input id="empGmapLink" type="text" placeholder="Google Maps লিংক বা Lat, Lng পেস্ট করুন" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs">
+            <button id="btnEmpApplyGmap" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap">পিন বসান</button>
+          </div>
           <div class="grid grid-cols-2 gap-2">
             <input id="empLat" type="text" readonly placeholder="Latitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
             <input id="empLng" type="text" readonly placeholder="Longitude" class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
           </div>
         </div>
-        <div class="sm:col-span-2 pt-1">
+        <div class="sm:col-span-2 pt-1 space-y-2">
           <button id="btnEmpSaveProceed" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Save &amp; Proceed (ফেস ম্যাপিং-এ যান)</button>
+          <button id="btnEmpUpdateDirect" type="button" class="hidden-view w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">ফেস না বদলে তথ্য আপডেট করুন</button>
         </div>
       </div>
 
@@ -352,9 +396,11 @@
       <div id="empStep2" class="hidden-view space-y-3">
         <div class="relative w-full aspect-[4/3] bg-slate-900 rounded-xl overflow-hidden">
           <video id="regVideo" class="w-full h-full object-cover mirror-video" autoplay muted playsinline></video>
+          <canvas id="regOverlayCanvas" class="face-overlay-canvas"></canvas>
           <img id="regPhotoPreview" alt="Captured Face" class="hidden-view w-full h-full object-cover">
           <input id="regNativeCamInput" type="file" accept="image/*" capture="user" class="hidden">
-          <span id="regCamResBadge" class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+          <span id="regCamResBadge" class="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-semibold">HD Camera</span>
+          <span id="regBlinkBadge" class="absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-md bg-slate-900/80 text-amber-300 text-[11px] font-bold">পলক: ০ / ৩</span>
           <div class="absolute bottom-2 right-2 flex flex-wrap justify-end gap-1.5">
             <button id="btnRegNativeCam" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold">ফোন ক্যামেরা (HD)</button>
             <button id="btnRegSwitchCam" type="button" class="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-white text-[11px] font-semibold">ক্যামেরা বদলান</button>
@@ -368,6 +414,10 @@
           <div class="font-bold">Allied Face Mapping Code তৈরি হয়েছে:</div>
           <div id="alliedCodeDisplay" class="font-mono text-sm font-bold mt-0.5"></div>
         </div>
+        <div id="regFaceVerifiedBox" class="hidden-view bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800">
+          <div class="font-bold">লাইভনেস ও ডিপ ফেস ম্যাপিং সম্পন্ন ✓</div>
+          <div class="text-[11px] text-emerald-700 mt-0.5">৩+ বার চোখের পলক ও গভীর ফেস ডিটেইলিং যাচাই হয়েছে। সিকিউরিটির জন্য Face Code গোপন রাখা হয়েছে।</div>
+        </div>
         <div class="flex gap-2">
           <button id="btnCaptureFaceMap" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">ফেস ম্যাপিং ও কোড তৈরি</button>
           <button id="btnSubmitEmployeeAll" disabled class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">Submit (Firebase + GAS)</button>
@@ -377,19 +427,75 @@
     </div>
   </div>
 
+  <!-- ================================================================== -->
+  <!-- MODAL 4: IN-PAGE DELETE CONFIRMATION                               -->
+  <!-- ================================================================== -->
+  <div id="modalConfirmDelete" class="hidden-view fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 id="confirmDeleteTitle" class="text-base font-bold text-rose-700">ডিলিট নিশ্চিত করুন</h3>
+        <button data-close="modalConfirmDelete" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <p id="confirmDeleteMsg" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex gap-2 pt-1">
+        <button id="btnCancelDelete" type="button" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">বাতিল</button>
+        <button id="btnConfirmDeleteAction" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">হ্যাঁ, ডিলিট করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================================================================== -->
+  <!-- MODAL 5: LARGE MAP POINTING POP-UP (PC & MOBILE PINPOINTING)       -->
+  <!-- ================================================================== -->
+  <div id="modalMapPicker" class="hidden-view fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold text-slate-800">লোকেশন পয়েন্টিং পপ-আপ</h3>
+          <p class="text-[11px] text-slate-500">ম্যাপে ক্লিক করে বা পিন টেনে সঠিক লোকেশন বসান, অথবা সরাসরি Google Maps খুলুন</p>
+        </div>
+        <button data-close="modalMapPicker" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnPopupToggleSat" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-semibold">স্যাটেলাইট ভিউ</button>
+        <button id="btnPopupMyGps" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold">আমার বর্তমান GPS</button>
+        <button id="btnPopupOpenGmaps" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Google Maps অ্যাপ / উইন্ডো</button>
+        <span id="popupMapCoordsText" class="text-xs font-mono text-slate-600 ml-auto">--</span>
+      </div>
+      <div id="popupPickerMap" class="map-popup-box border border-slate-300"></div>
+      <div class="flex gap-2">
+        <button data-close="modalMapPicker" type="button" class="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">বাতিল</button>
+        <button id="btnPopupConfirmLocation" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">এই পিনপয়েন্ট লোকেশন সেট করুন</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     // =========================================================================
     // LIVE BACKEND ENDPOINTS (ZERO EXTERNAL API KEYS REQUIRED)
     // =========================================================================
     const CONFIG = {
-      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzbMT2-3oFRLCA6L_UdS1ENQO6VS_XQMJ_hZ-JRdCR1Tjvyi_Q-fP1n9fuvU2zKmg5C/exec',
+      GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzs-UMHBb3MBE03VvRgUKU_qIPPOAk5FqzvcD64gWxPC56UihHqBBj6gGn6-3CNNzE/exec',
       FIREBASE_DB_URL: 'https://daily-attemdence-default-rtdb.asia-southeast1.firebasedatabase.app',
       MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
       ARCGIS_TILE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      MAX_ALLOWED_METERS: 800
+      ARCGIS_SAT_TILE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      MAX_ALLOWED_METERS: 800,
+      REQUIRED_BLINKS: 3,
+      MAX_DUPLICATE_DIST: 0.48,
+      STRICT_MATCH_DIST: 0.44,
+      STRICT_MATCH_COS: 0.88,
+      STRICT_GEO_DIFF: 0.16
     };
 
     let modelsLoaded = false;
+    let editingOfficeId = null;
+    let editingEmployeeId = null;
+    let editingEmployeeExistingCode = '';
+    let pendingDeleteTarget = null;
+    let capturedGeometryVector = null;
+    let activeFaceScanSession = null;
+    let popupMap = null, popupMarker = null, popupTileLayer = null, popupMapTarget = null, popupMapIsSat = false;
     let activeStream = null;
     let currentFacingMode = 'user';
     let officeMap = null, officeMarker = null;
@@ -487,7 +593,23 @@
     // =========================================================================
     // FORCEFUL CASCADING HIGH-RESOLUTION CAMERA ENGINE
     // =========================================================================
+    function stopFaceScanner() {
+      if (activeFaceScanSession) {
+        activeFaceScanSession.stopped = true;
+        if (activeFaceScanSession.timerId) clearTimeout(activeFaceScanSession.timerId);
+        activeFaceScanSession = null;
+      }
+      ['regOverlayCanvas', 'empOverlayCanvas'].forEach(cid => {
+        const c = document.getElementById(cid);
+        if (c) {
+          const ctx = c.getContext('2d');
+          if (ctx) ctx.clearRect(0, 0, c.width, c.height);
+        }
+      });
+    }
+
     function stopActiveCamera() {
+      stopFaceScanner();
       if (activeStream) {
         activeStream.getTracks().forEach(t => t.stop());
         activeStream = null;
@@ -621,6 +743,420 @@
       const sum = descriptor.slice(0, 16).reduce((acc, v, idx) => acc + Math.abs(v) * (idx + 7), 0);
       const codeNum = Math.floor((sum * 100000) % 999999).toString(36).toUpperCase().padStart(4, 'X');
       return `FM-${sanitizeKey(empId).toUpperCase()}-${codeNum}`;
+    }
+
+    function toBnDigits(n) {
+      return String(n).replace(/[0-9]/g, d => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+    }
+
+    function ptDist(a, b) {
+      return Math.hypot((a.x || 0) - (b.x || 0), (a.y || 0) - (b.y || 0));
+    }
+
+    function calcEyeAspectRatio(eye) {
+      if (!eye || eye.length < 6) return 0.3;
+      const v1 = ptDist(eye[1], eye[5]);
+      const v2 = ptDist(eye[2], eye[4]);
+      const h = ptDist(eye[0], eye[3]);
+      return h > 0 ? (v1 + v2) / (2.0 * h) : 0.3;
+    }
+
+    function extractFacialGeometryVector(landmarks) {
+      const pts = landmarks.positions;
+      if (!pts || pts.length < 68) return null;
+      const leftEye = landmarks.getLeftEye();
+      const rightEye = landmarks.getRightEye();
+      const avgPt = arr => ({
+        x: arr.reduce((s, p) => s + p.x, 0) / arr.length,
+        y: arr.reduce((s, p) => s + p.y, 0) / arr.length
+      });
+      const leC = avgPt(leftEye);
+      const reC = avgPt(rightEye);
+      const eyeMid = { x: (leC.x + reC.x) / 2, y: (leC.y + reC.y) / 2 };
+      const iod = Math.max(1, ptDist(leC, reC));
+
+      const noseLen = ptDist(pts[27], pts[30]) / iod;
+      const noseWidth = ptDist(pts[31], pts[35]) / iod;
+      const mouthWidth = ptDist(pts[48], pts[54]) / iod;
+      const mouthCenter = { x: (pts[48].x + pts[54].x) / 2, y: (pts[51].y + pts[57].y) / 2 };
+      const eyeToMouth = ptDist(eyeMid, mouthCenter) / iod;
+      const jawWidth = ptDist(pts[2], pts[14]) / iod;
+      const chinDepth = ptDist(pts[30], pts[8]) / iod;
+      const browEye = ((ptDist(pts[19], leC) + ptDist(pts[24], reC)) / 2) / iod;
+      const leftCheek = ptDist(pts[1], pts[30]);
+      const rightCheek = ptDist(pts[15], pts[30]);
+      const symmetry = leftCheek && rightCheek ? Math.min(leftCheek, rightCheek) / Math.max(leftCheek, rightCheek) : 0.5;
+      const faceW = ptDist(pts[0], pts[16]);
+      const faceH = Math.max(1, ptDist({ x: (pts[19].x + pts[24].x) / 2, y: (pts[19].y + pts[24].y) / 2 }, pts[8]));
+      const faceAspect = faceW / faceH;
+
+      return [noseLen, noseWidth, mouthWidth, eyeToMouth, jawWidth, chinDepth, browEye, symmetry, faceAspect];
+    }
+
+    function averageDescriptors(list) {
+      if (!list || !list.length) return null;
+      const dim = list[0].length;
+      const avg = new Array(dim).fill(0);
+      for (const vec of list) {
+        for (let i = 0; i < dim; i++) avg[i] += Number(vec[i] || 0);
+      }
+      let norm = 0;
+      for (let i = 0; i < dim; i++) {
+        avg[i] /= list.length;
+        norm += avg[i] * avg[i];
+      }
+      norm = Math.sqrt(norm) || 1;
+      // Preserve natural descriptor scale while removing single-frame noise
+      const origNorm = Math.sqrt(list[0].reduce((s, v) => s + v * v, 0)) || 1;
+      const scale = origNorm / norm;
+      return avg.map(v => Number((v * scale).toFixed(6)));
+    }
+
+    function averageGeometryVectors(geoList) {
+      if (!geoList || !geoList.length) return null;
+      const len = geoList[0].length;
+      const avg = new Array(len).fill(0);
+      for (const g of geoList) {
+        for (let i = 0; i < len; i++) avg[i] += g[i];
+      }
+      for (let i = 0; i < len; i++) avg[i] /= geoList.length;
+
+      // 10th feature: subtle depth/pose variance across live frames
+      let varianceSum = 0;
+      for (const g of geoList) {
+        for (let i = 0; i < len; i++) varianceSum += Math.abs(g[i] - avg[i]);
+      }
+      const microDepthVar = Math.min(1.5, (varianceSum / (geoList.length * len)) * 10);
+      return [...avg, microDepthVar];
+    }
+
+    function euclideanDistance(a, b) {
+      if (!a || !b || a.length !== b.length) return 99;
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) {
+        const d = Number(a[i]) - Number(b[i]);
+        sum += d * d;
+      }
+      return Math.sqrt(sum);
+    }
+
+    function cosineSimilarity(a, b) {
+      if (!a || !b || a.length !== b.length) return 0;
+      let dot = 0, na = 0, nb = 0;
+      for (let i = 0; i < a.length; i++) {
+        const va = Number(a[i]), vb = Number(b[i]);
+        dot += va * vb;
+        na += va * va;
+        nb += vb * vb;
+      }
+      const denom = Math.sqrt(na) * Math.sqrt(nb);
+      return denom > 0 ? dot / denom : 0;
+    }
+
+    function encodeGeometryHex(geoVec) {
+      const arr = (geoVec && geoVec.length >= 10) ? geoVec.slice(0, 10) : new Array(10).fill(0.5);
+      return arr.map(v => {
+        const clamped = Math.max(0, Math.min(2.55, Number(v) || 0));
+        return Math.round(clamped * 100).toString(16).padStart(2, '0').toUpperCase();
+      }).join('');
+    }
+
+    function decodeGeometryHex(codeStr) {
+      if (!codeStr || !String(codeStr).startsWith('FM-D2-')) return null;
+      const parts = String(codeStr).split('-');
+      if (parts.length < 4 || parts[2].length !== 20) return null;
+      const hex = parts[2];
+      const out = [];
+      for (let i = 0; i < 20; i += 2) {
+        const val = parseInt(hex.slice(i, i + 2), 16);
+        if (isNaN(val)) return null;
+        out.push(val / 100);
+      }
+      return out;
+    }
+
+    async function generateDetailedAlliedCode(empId, descriptor, geoVec) {
+      const geoHex = encodeGeometryHex(geoVec);
+      const raw = `${sanitizeKey(empId)}|${descriptor.map(v => Number(v).toFixed(4)).join(',')}|${geoHex}`;
+      let hashHex = '';
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+          hashHex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16).toUpperCase();
+        }
+      } catch (e) {}
+      if (!hashHex) {
+        let h1 = 0x811c9dc5, h2 = 0x01000193;
+        for (let i = 0; i < raw.length; i++) {
+          h1 ^= raw.charCodeAt(i);
+          h1 = Math.imul(h1, 0x01000193);
+          h2 ^= raw.charCodeAt(i) + i;
+          h2 = Math.imul(h2, 0x85ebca6b);
+        }
+        hashHex = ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).toUpperCase();
+      }
+      return `FM-D2-${geoHex}-${hashHex}`;
+    }
+
+    async function checkDuplicateFaceInFirebase(newDesc, excludeEmpId = '') {
+      const excludeKey = sanitizeKey(excludeEmpId).toLowerCase();
+      const others = (dashboardCache.employees || []).filter(e => sanitizeKey(e.employeeId).toLowerCase() !== excludeKey);
+      if (!others.length) return { isDuplicate: false };
+
+      const batchSize = 8;
+      for (let i = 0; i < others.length; i += batchSize) {
+        const chunk = others.slice(i, i + batchSize);
+        const results = await Promise.allSettled(
+          chunk.map(emp => fbGet('employees/' + encodeURIComponent(sanitizeKey(emp.employeeId))).then(data => ({ emp, data })))
+        );
+        for (const r of results) {
+          if (r.status !== 'fulfilled' || !r.value || !r.value.data || !r.value.data.faceDescriptor) continue;
+          const storedDesc = r.value.data.faceDescriptor;
+          const dist = euclideanDistance(newDesc, storedDesc);
+          const cos = cosineSimilarity(newDesc, storedDesc);
+          if (dist < CONFIG.MAX_DUPLICATE_DIST || cos > 0.91) {
+            return { isDuplicate: true, matchedEmployee: r.value.emp, dist, cos };
+          }
+        }
+      }
+      return { isDuplicate: false };
+    }
+
+    function verifyFaceAgainstStored(liveDesc, liveGeoVec, fbEmp) {
+      const storedDesc = fbEmp.faceDescriptor;
+      const dist = euclideanDistance(liveDesc, storedDesc);
+      const cos = cosineSimilarity(liveDesc, storedDesc);
+
+      if (dist > CONFIG.STRICT_MATCH_DIST || cos < CONFIG.STRICT_MATCH_COS) {
+        return { matched: false, dist, cos, geoDiff: null, reason: 'মুখের গভীর ম্যাপিং মেলেনি (Face Not Matched)!' };
+      }
+
+      const storedGeo = decodeGeometryHex(fbEmp.alliedFaceCode);
+      if (storedGeo && liveGeoVec && liveGeoVec.length >= 9) {
+        // Compare first 9 structural ratios (exclude frame-variance 10th element)
+        let diffSum = 0;
+        for (let i = 0; i < 9; i++) diffSum += Math.abs(storedGeo[i] - liveGeoVec[i]);
+        const meanGeoDiff = diffSum / 9;
+        if (meanGeoDiff > CONFIG.STRICT_GEO_DIFF) {
+          return { matched: false, dist, cos, geoDiff: meanGeoDiff, reason: 'ফেস ডেপথ স্ট্রাকচার মেলেনি! পুনরায় সরাসরি ক্যামেরার দিকে তাকান।' };
+        }
+        return { matched: true, dist, cos, geoDiff: meanGeoDiff };
+      }
+      return { matched: true, dist, cos, geoDiff: null };
+    }
+
+    function drawFaceSquareOverlay(canvasEl, videoEl, box, landmarks, stateColor, labelText) {
+      if (!canvasEl || !videoEl) return;
+      const cw = videoEl.clientWidth || 320;
+      const ch = videoEl.clientHeight || 240;
+      if (canvasEl.width !== cw || canvasEl.height !== ch) {
+        canvasEl.width = cw;
+        canvasEl.height = ch;
+      }
+      const ctx = canvasEl.getContext('2d');
+      ctx.clearRect(0, 0, cw, ch);
+      if (!box || !videoEl.videoWidth || !videoEl.videoHeight) return;
+
+      const scaleX = cw / videoEl.videoWidth;
+      const scaleY = ch / videoEl.videoHeight;
+      const isMirrored = videoEl.classList.contains('mirror-video');
+
+      const mapX = x => isMirrored ? (cw - x * scaleX) : (x * scaleX);
+      const mapY = y => y * scaleY;
+
+      const cx = mapX(box.x + box.width / 2);
+      const cy = mapY(box.y + box.height / 2);
+      const sqSize = Math.max(box.width * scaleX, box.height * scaleY) * 1.15;
+      const sx = cx - sqSize / 2;
+      const sy = cy - sqSize / 2;
+
+      // Full subtle square border
+      ctx.strokeStyle = stateColor;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.55;
+      ctx.strokeRect(sx, sy, sqSize, sqSize);
+
+      // Bold corner brackets for detailing square
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 4;
+      const br = Math.min(24, sqSize * 0.22);
+      ctx.beginPath();
+      // Top-left
+      ctx.moveTo(sx, sy + br); ctx.lineTo(sx, sy); ctx.lineTo(sx + br, sy);
+      // Top-right
+      ctx.moveTo(sx + sqSize - br, sy); ctx.lineTo(sx + sqSize, sy); ctx.lineTo(sx + sqSize, sy + br);
+      // Bottom-left
+      ctx.moveTo(sx, sy + sqSize - br); ctx.lineTo(sx, sy + sqSize); ctx.lineTo(sx + br, sy + sqSize);
+      // Bottom-right
+      ctx.moveTo(sx + sqSize - br, sy + sqSize); ctx.lineTo(sx + sqSize, sy + sqSize); ctx.lineTo(sx + sqSize, sy + sqSize - br);
+      ctx.stroke();
+
+      // Subtle facial detailing points (eyes, nose bridge, jaw)
+      if (landmarks && landmarks.positions) {
+        ctx.fillStyle = stateColor;
+        const detailIdx = [36, 39, 42, 45, 27, 30, 33, 48, 54, 8, 2, 14];
+        detailIdx.forEach(idx => {
+          const p = landmarks.positions[idx];
+          if (!p) return;
+          ctx.beginPath();
+          ctx.arc(mapX(p.x), mapY(p.y), 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      if (labelText) {
+        ctx.font = '600 12px "Hind Siliguri", sans-serif';
+        const tw = ctx.measureText(labelText).width + 14;
+        const lx = Math.max(6, Math.min(cw - tw - 6, cx - tw / 2));
+        const ly = Math.max(26, sy - 10);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+        ctx.fillRect(lx, ly - 18, tw, 22);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(labelText, lx + 7, ly - 3);
+      }
+    }
+
+    function startLiveBlinkFaceScan({ videoEl, canvasEl, blinkBadgeEl, statusEl, requiredBlinks = CONFIG.REQUIRED_BLINKS, onComplete }) {
+      stopFaceScanner();
+      const session = {
+        stopped: false,
+        timerId: null,
+        blinkCount: 0,
+        eyesClosed: false,
+        lastBlinkAt: 0,
+        earSamples: [],
+        baselineEar: 0.29,
+        descriptors: [],
+        geometries: [],
+        lastCaptureAt: 0
+      };
+      activeFaceScanSession = session;
+
+      if (blinkBadgeEl) {
+        blinkBadgeEl.textContent = `পলক: ০ / ${toBnDigits(requiredBlinks)}`;
+        blinkBadgeEl.className = 'absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-md bg-slate-900/80 text-amber-300 text-[11px] font-bold';
+      }
+      if (statusEl) {
+        statusEl.textContent = `স্কয়ারের ভেতরে মুখ রাখুন এবং স্বাভাবিকভাবে ${toBnDigits(requiredBlinks)}–৪ বার চোখের পলক ফেলুন...`;
+      }
+
+      const tick = async () => {
+        if (session.stopped || activeFaceScanSession !== session) return;
+        try {
+          if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !activeStream) {
+            session.timerId = setTimeout(tick, 220);
+            return;
+          }
+
+          const allFaces = await faceapi
+            .detectAllFaces(videoEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+            .withFaceLandmarks()
+            .withFaceDescriptors();
+
+          if (session.stopped || activeFaceScanSession !== session) return;
+
+          if (!allFaces || allFaces.length === 0) {
+            drawFaceSquareOverlay(canvasEl, videoEl, null, null, '#ef4444', '');
+            if (statusEl) statusEl.textContent = 'মুখ পাওয়া যাচ্ছে না — ভালো আলোতে ক্যামেরার দিকে সরাসরি তাকান।';
+            session.timerId = setTimeout(tick, 180);
+            return;
+          }
+
+          if (allFaces.length > 1) {
+            drawFaceSquareOverlay(canvasEl, videoEl, allFaces[0].detection.box, allFaces[0].landmarks, '#ef4444', 'একাধিক মুখ!');
+            if (statusEl) statusEl.textContent = 'ক্যামেরার সামনে শুধু একজন থাকুন!';
+            session.timerId = setTimeout(tick, 220);
+            return;
+          }
+
+          const det = allFaces[0];
+          const box = det.detection.box;
+          const lm = det.landmarks;
+
+          // Ensure face is reasonably sized (not too far)
+          if (box.width < videoEl.videoWidth * 0.14) {
+            drawFaceSquareOverlay(canvasEl, videoEl, box, lm, '#f59e0b', 'আরেকটু কাছে আসুন');
+            if (statusEl) statusEl.textContent = 'সঠিক ডিটেইলিংয়ের জন্য মুখ ক্যামেরার আরেকটু কাছে আনুন।';
+            session.timerId = setTimeout(tick, 160);
+            return;
+          }
+
+          const leftEar = calcEyeAspectRatio(lm.getLeftEye());
+          const rightEar = calcEyeAspectRatio(lm.getRightEye());
+          const ear = (leftEar + rightEar) / 2;
+
+          // Calibrate open-eye baseline from initial clear frames
+          if (session.earSamples.length < 6 && ear > 0.22) {
+            session.earSamples.push(ear);
+            const sorted = [...session.earSamples].sort((a, b) => a - b);
+            session.baselineEar = sorted[Math.floor(sorted.length * 0.65)] || 0.29;
+          }
+
+          const closeThresh = Math.max(0.18, Math.min(0.245, session.baselineEar * 0.78));
+          const openThresh = Math.max(0.21, Math.min(0.265, session.baselineEar * 0.87));
+          const now = Date.now();
+
+          if (ear < closeThresh) {
+            session.eyesClosed = true;
+          } else if (session.eyesClosed && ear > openThresh) {
+            session.eyesClosed = false;
+            if (now - session.lastBlinkAt > 260) {
+              session.blinkCount += 1;
+              session.lastBlinkAt = now;
+              if (blinkBadgeEl) {
+                blinkBadgeEl.textContent = `পলক: ${toBnDigits(session.blinkCount)} / ${toBnDigits(requiredBlinks)}`;
+              }
+            }
+          }
+
+          // Collect up to 4 high-quality open-eye depth samples across the live scan
+          if (!session.eyesClosed && ear >= openThresh && session.descriptors.length < 4 && (now - session.lastCaptureAt > 350)) {
+            const geo = extractFacialGeometryVector(lm);
+            if (geo && det.descriptor) {
+              session.descriptors.push(Array.from(det.descriptor));
+              session.geometries.push(geo);
+              session.lastCaptureAt = now;
+            }
+          }
+
+          const isLiveDone = session.blinkCount >= requiredBlinks && session.descriptors.length >= 3;
+          const sqColor = isLiveDone ? '#10b981' : (session.eyesClosed ? '#38bdf8' : '#f59e0b');
+          const sqLabel = isLiveDone
+            ? 'লাইভ ভেরিফায়েড ✓'
+            : `পলক: ${toBnDigits(session.blinkCount)}/${toBnDigits(requiredBlinks)} • ডেপথ: ${toBnDigits(session.descriptors.length)}/৪`;
+
+          drawFaceSquareOverlay(canvasEl, videoEl, box, lm, sqColor, sqLabel);
+
+          if (isLiveDone) {
+            session.stopped = true;
+            activeFaceScanSession = null;
+            if (blinkBadgeEl) {
+              blinkBadgeEl.textContent = `লাইভ ✓ (${toBnDigits(session.blinkCount)} পলক)`;
+              blinkBadgeEl.className = 'absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-bold';
+            }
+            const avgDesc = averageDescriptors(session.descriptors);
+            const avgGeo = averageGeometryVectors(session.geometries);
+            if (onComplete) {
+              await onComplete({
+                descriptor: avgDesc,
+                geometryVector: avgGeo,
+                blinkCount: session.blinkCount,
+                frameCount: session.descriptors.length
+              });
+            }
+            return;
+          } else if (statusEl) {
+            statusEl.textContent = `মুখ ডিটেক্ট হয়েছে! লাইভ যাচাইয়ের জন্য আরও ${toBnDigits(Math.max(0, requiredBlinks - session.blinkCount))} বার চোখের পলক ফেলুন...`;
+          }
+        } catch (err) {
+          // Keep scanning smoothly on transient frame errors
+        }
+        if (!session.stopped && activeFaceScanSession === session) {
+          session.timerId = setTimeout(tick, 130);
+        }
+      };
+
+      session.timerId = setTimeout(tick, 150);
     }
 
     // =========================================================================
@@ -775,6 +1311,85 @@
       });
     }
 
+    function isMobileDevice() {
+      return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    }
+
+    function openGoogleMapsForLocation(lat, lng) {
+      const la = isNaN(Number(lat)) ? 22.5726 : Number(lat);
+      const lo = isNaN(Number(lng)) ? 88.3639 : Number(lng);
+      if (isMobileDevice()) {
+        // Directly opens Google Maps app on Android/iOS
+        const mobileUrl = `https://www.google.com/maps/search/?api=1&query=${la.toFixed(6)},${lo.toFixed(6)}`;
+        window.open(mobileUrl, '_blank', 'noopener');
+        showToast('Google Maps অ্যাপ খোলা হচ্ছে। লোকেশন কপি করে নিচে পেস্ট করুন।');
+      } else {
+        // Opens Google Maps pop-up window on PC
+        const w = 980, h = 680;
+        const left = Math.max(0, Math.round((screen.width - w) / 2));
+        const top = Math.max(0, Math.round((screen.height - h) / 2));
+        const pcUrl = `https://www.google.com/maps/@${la.toFixed(6)},${lo.toFixed(6)},18z`;
+        const win = window.open(pcUrl, 'googleMapsPointPopup', `width=${w},height=${h},left=${left},top=${top},resizable=yes,scrollbars=yes`);
+        if (!win) {
+          showToast('পপ-আপ ব্লক হয়েছে! বড় ম্যাপ পয়েন্টিং ব্যবহার করুন বা পপ-আপ Allow করুন।', true);
+        } else {
+          showToast('PC Google Maps পপ-আপ খোলা হয়েছে। রাইট-ক্লিক করে Lat, Lng কপি করে নিচে বসান।');
+        }
+      }
+    }
+
+    function parseLatLngFromText(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return null;
+      const patterns = [
+        /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+        /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+        /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+        /(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)/
+      ];
+      for (const rx of patterns) {
+        const m = text.match(rx);
+        if (m) {
+          const lat = Number(m[1]), lng = Number(m[2]);
+          if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+            return { lat, lng };
+          }
+        }
+      }
+      return null;
+    }
+
+    function openLargeMapPickerPopup(target) {
+      popupMapTarget = target;
+      const latId = target === 'office' ? 'offLat' : 'empLat';
+      const lngId = target === 'office' ? 'offLng' : 'empLng';
+      const initLat = Number(document.getElementById(latId).value) || 22.5726;
+      const initLng = Number(document.getElementById(lngId).value) || 88.3639;
+      popupMapIsSat = false;
+      document.getElementById('btnPopupToggleSat').textContent = 'স্যাটেলাইট ভিউ';
+      document.getElementById('modalMapPicker').classList.remove('hidden-view');
+
+      if (popupMap) popupMap.remove();
+      popupMap = L.map('popupPickerMap').setView([initLat, initLng], 17);
+      popupTileLayer = L.tileLayer(CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(popupMap);
+      popupMarker = L.marker([initLat, initLng], { draggable: true }).addTo(popupMap);
+
+      const syncPopupReadout = (la, lo) => {
+        document.getElementById('popupMapCoordsText').textContent = `${Number(la).toFixed(6)}, ${Number(lo).toFixed(6)}`;
+      };
+      syncPopupReadout(initLat, initLng);
+
+      popupMarker.on('dragend', () => {
+        const p = popupMarker.getLatLng();
+        syncPopupReadout(p.lat, p.lng);
+      });
+      popupMap.on('click', e => {
+        popupMarker.setLatLng(e.latlng);
+        syncPopupReadout(e.latlng.lat, e.latlng.lng);
+      });
+      setTimeout(() => popupMap.invalidateSize(), 220);
+    }
+
     // =========================================================================
     // VIEW SWITCHING & MODAL HELPERS
     // =========================================================================
@@ -913,27 +1528,39 @@
 
       document.getElementById('hrPanelOffices').innerHTML = offices.length
         ? offices.map(o => `
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1">
-            <div class="flex items-center justify-between">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
               <div class="font-bold text-slate-800 text-sm">${escapeHtml(o.officeName)}</div>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold">${escapeHtml(o.officeId)}</span>
             </div>
             <div class="text-xs text-slate-500">${escapeHtml(o.address)}</div>
-            <div class="text-xs text-slate-600 pt-1">ফোন: ${escapeHtml(o.phone)} | ইমেইল: ${escapeHtml(o.email || '-')}</div>
-            <div class="text-[11px] text-slate-400">Pinpoint: ${Number(o.lat).toFixed(5)}, ${Number(o.lng).toFixed(5)}</div>
+            <div class="text-xs text-slate-600 pt-0.5">ফোন: ${escapeHtml(o.phone)} | ইমেইল: ${escapeHtml(o.email || '-')}</div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              <div class="text-[11px] text-slate-400">Pinpoint: ${Number(o.lat).toFixed(5)}, ${Number(o.lng).toFixed(5)}</div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-action="edit-office" data-id="${escapeHtml(o.officeId)}" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold">এডিট</button>
+                <button type="button" data-action="delete-office" data-id="${escapeHtml(o.officeId)}" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">ডিলিট</button>
+              </div>
+            </div>
           </div>`).join('')
         : '<div class="col-span-2 text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">কোনো অফিস প্রোফাইল তৈরি করা হয়নি।</div>';
 
       document.getElementById('hrPanelEmployees').innerHTML = employees.length
         ? employees.map(e => `
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1">
-            <div class="flex items-center justify-between">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
               <div class="font-bold text-slate-800 text-sm">${escapeHtml(e.name)}</div>
               <span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">${escapeHtml(e.employeeId)}</span>
             </div>
             <div class="text-xs text-slate-600">${escapeHtml(e.department)} • ${escapeHtml(e.mobile)}</div>
             <div class="text-xs text-slate-500">Late After: ${escapeHtml(e.entryEndTime)} | Exit: ${escapeHtml(e.exitTime)}</div>
-            <div class="text-[11px] text-emerald-700 font-semibold">Allied Code: ${escapeHtml(e.alliedFaceCode || 'Pending')}</div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+              <div class="text-[11px] ${e.alliedFaceCode ? 'text-emerald-700' : 'text-amber-600'} font-semibold">${e.alliedFaceCode ? 'ফেস ম্যাপিং: সুরক্ষিত ✓' : 'ফেস ম্যাপিং: অসম্পূর্ণ'}</div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-action="edit-emp" data-id="${escapeHtml(e.employeeId)}" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-semibold">এডিট</button>
+                <button type="button" data-action="delete-emp" data-id="${escapeHtml(e.employeeId)}" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold">ডিলিট</button>
+              </div>
+            </div>
           </div>`).join('')
         : '<div class="col-span-2 text-center py-8 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">কোনো এমপ্লয়ি যুক্ত করা হয়নি।</div>';
 
@@ -971,16 +1598,75 @@
     document.getElementById('btnRefreshDashboard').addEventListener('click', loadDashboardData);
 
     // =========================================================================
-    // OFFICE PROFILE CREATION MODAL
+    // OFFICE PROFILE CREATION / EDIT / DELETE MODAL
     // =========================================================================
+    function openEditOfficeModal(officeId) {
+      const off = dashboardCache.offices.find(o => String(o.officeId) === String(officeId));
+      if (!off) return showToast('অফিস তথ্য পাওয়া যায়নি।', true);
+      editingOfficeId = off.officeId;
+      document.getElementById('modalOfficeTitle').textContent = 'অফিস / ডিপার্টমেন্ট এডিট করুন';
+      document.getElementById('btnSaveOffice').textContent = 'অফিস আপডেট করুন';
+      document.getElementById('offName').value = off.officeName || '';
+      document.getElementById('offAddress').value = off.address || '';
+      document.getElementById('offPhone').value = off.phone || '';
+      document.getElementById('offEmail').value = off.email || '';
+      document.getElementById('offUsername').value = off.username || '';
+      const offPassEl = document.getElementById('offPassword');
+      offPassEl.value = '';
+      offPassEl.disabled = true;
+      offPassEl.classList.add('bg-slate-100');
+      offPassEl.placeholder = 'নিচের Email OTP দিয়ে রিসেট করুন';
+      document.getElementById('offOtpPassBox').classList.remove('hidden-view');
+      document.getElementById('offOtpStep2').classList.add('hidden-view');
+      document.getElementById('offOtpCode').value = '';
+      document.getElementById('offOtpNewPassword').value = '';
+      const otpMsgEl = document.getElementById('offOtpStatusMsg');
+      otpMsgEl.textContent = '';
+      otpMsgEl.classList.add('hidden-view');
+      document.getElementById('offGmapLink').value = '';
+      document.getElementById('modalOffice').classList.remove('hidden-view');
+      const res = initPickerMap('officeMap', officeMap, 'offLat', 'offLng', Number(off.lat) || 22.5726, Number(off.lng) || 88.3639);
+      officeMap = res.map;
+      officeMarker = res.marker;
+    }
+
     document.getElementById('btnOpenOfficeModal').addEventListener('click', () => {
-      ['offName', 'offAddress', 'offPhone', 'offEmail', 'offUsername', 'offPassword'].forEach(id => {
+      editingOfficeId = null;
+      document.getElementById('modalOfficeTitle').textContent = 'নতুন অফিস / ডিপার্টমেন্ট প্রোফাইল';
+      document.getElementById('btnSaveOffice').textContent = 'অফিস প্রোফাইল সেভ করুন';
+      const offPassEl = document.getElementById('offPassword');
+      offPassEl.disabled = false;
+      offPassEl.classList.remove('bg-slate-100');
+      offPassEl.placeholder = 'পাসওয়ার্ড';
+      document.getElementById('offOtpPassBox').classList.add('hidden-view');
+      document.getElementById('offOtpStep2').classList.add('hidden-view');
+      ['offName', 'offAddress', 'offPhone', 'offEmail', 'offUsername', 'offPassword', 'offGmapLink'].forEach(id => {
         document.getElementById(id).value = '';
       });
       document.getElementById('modalOffice').classList.remove('hidden-view');
       const res = initPickerMap('officeMap', officeMap, 'offLat', 'offLng');
       officeMap = res.map;
       officeMarker = res.marker;
+    });
+
+    document.getElementById('btnOffGoogleMaps').addEventListener('click', () => {
+      openGoogleMapsForLocation(document.getElementById('offLat').value, document.getElementById('offLng').value);
+    });
+
+    document.getElementById('btnOffFullMapPopup').addEventListener('click', () => {
+      openLargeMapPickerPopup('office');
+    });
+
+    document.getElementById('btnOffApplyGmap').addEventListener('click', () => {
+      const parsed = parseLatLngFromText(document.getElementById('offGmapLink').value);
+      if (!parsed) return showToast('সঠিক Google Maps লিংক বা Lat, Lng দিন (যেমন: 22.5726, 88.3639)।', true);
+      if (officeMap && officeMarker) {
+        officeMap.setView([parsed.lat, parsed.lng], 17);
+        officeMarker.setLatLng([parsed.lat, parsed.lng]);
+      }
+      document.getElementById('offLat').value = parsed.lat.toFixed(6);
+      document.getElementById('offLng').value = parsed.lng.toFixed(6);
+      showToast('Google Maps পিনপয়েন্ট সফলভাবে বসানো হয়েছে!');
     });
 
     document.getElementById('btnOffGps').addEventListener('click', async () => {
@@ -1005,18 +1691,99 @@
       }
     });
 
+    document.getElementById('btnOffSendOtp').addEventListener('click', async () => {
+      if (!editingOfficeId) return;
+      const email = document.getElementById('offEmail').value.trim();
+      if (!email) return showToast('অফিসের ইমেইল ঘরটি খালি আছে—আগে সঠিক ইমেইল লিখুন।', true);
+
+      const btn = document.getElementById('btnOffSendOtp');
+      const statusEl = document.getElementById('offOtpStatusMsg');
+      btn.disabled = true;
+      try {
+        showToast('অফিসের ইমেইলে OTP পাঠানো হচ্ছে...');
+        const res = await callGasApi({ action: 'sendOfficeOtp', officeId: editingOfficeId, email });
+        if (res.status === 'success') {
+          document.getElementById('offOtpStep2').classList.remove('hidden-view');
+          statusEl.textContent = res.message || `OTP পাঠানো হয়েছে (${email})`;
+          statusEl.className = 'text-[11px] font-semibold text-emerald-700';
+          showToast(res.message || 'ইমেইলে OTP পাঠানো হয়েছে।');
+        } else {
+          const msg = /unknown|invalid/i.test(res.message || '')
+            ? 'আপনার Google Apps Script (Code.gs)-এ sendOfficeOtp অ্যাকশনটি যোগ করে Redeploy করুন।'
+            : (res.message || 'OTP পাঠানো যায়নি।');
+          statusEl.textContent = msg;
+          statusEl.className = 'text-[11px] font-semibold text-rose-600';
+          showToast(msg, true);
+        }
+      } catch (err) {
+        showToast('OTP পাঠাতে সমস্যা: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnOffVerifyResetPass').addEventListener('click', async () => {
+      if (!editingOfficeId) return;
+      const email = document.getElementById('offEmail').value.trim();
+      const otp = document.getElementById('offOtpCode').value.trim();
+      const newPassword = document.getElementById('offOtpNewPassword').value;
+      if (!email || !otp || !newPassword) {
+        return showToast('ইমেইল, ৬ সংখ্যার OTP ও নতুন পাসওয়ার্ড দিন।', true);
+      }
+
+      const btn = document.getElementById('btnOffVerifyResetPass');
+      const statusEl = document.getElementById('offOtpStatusMsg');
+      btn.disabled = true;
+      try {
+        showToast('OTP যাচাই ও পাসওয়ার্ড রিসেট হচ্ছে...');
+        const res = await callGasApi({
+          action: 'resetOfficePassword',
+          officeId: editingOfficeId,
+          email,
+          otp,
+          newPassword
+        });
+        if (res.status === 'success') {
+          document.getElementById('offOtpCode').value = '';
+          document.getElementById('offOtpNewPassword').value = '';
+          document.getElementById('offOtpStep2').classList.add('hidden-view');
+          statusEl.textContent = res.message || 'OTP যাচাই সফল! অফিস পাসওয়ার্ড রিসেট হয়েছে ✓';
+          statusEl.className = 'text-[11px] font-semibold text-emerald-700';
+          showToast(res.message || 'অফিস পাসওয়ার্ড সফলভাবে রিসেট হয়েছে!');
+        } else {
+          const msg = /unknown|invalid/i.test(res.message || '')
+            ? 'আপনার Google Apps Script (Code.gs)-এ resetOfficePassword অ্যাকশনটি যোগ করে Redeploy করুন।'
+            : (res.message || 'OTP মেলেনি বা মেয়াদ শেষ হয়েছে।');
+          statusEl.textContent = msg;
+          statusEl.className = 'text-[11px] font-semibold text-rose-600';
+          showToast(msg, true);
+        }
+      } catch (err) {
+        showToast('পাসওয়ার্ড রিসেট ব্যর্থ: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     document.getElementById('btnSaveOffice').addEventListener('click', async () => {
+      const latVal = Number(document.getElementById('offLat').value);
+      const lngVal = Number(document.getElementById('offLng').value);
       const payload = {
-        action: 'createOffice',
+        action: editingOfficeId ? 'updateOffice' : 'createOffice',
+        officeId: editingOfficeId || undefined,
         officeName: document.getElementById('offName').value.trim(),
         address: document.getElementById('offAddress').value.trim(),
         phone: document.getElementById('offPhone').value.trim(),
         email: document.getElementById('offEmail').value.trim(),
         username: document.getElementById('offUsername').value.trim(),
-        password: document.getElementById('offPassword').value,
-        lat: Number(document.getElementById('offLat').value),
-        lng: Number(document.getElementById('offLng').value)
+        lat: isNaN(latVal) ? 22.5726 : latVal,
+        lng: isNaN(lngVal) ? 88.3639 : lngVal
       };
+
+      // Password is only sent when creating a new office; on edit, password reset requires Email OTP
+      if (!editingOfficeId) {
+        payload.password = document.getElementById('offPassword').value;
+      }
 
       if (!payload.officeName || !payload.address || !payload.phone) {
         return showToast('অফিসের নাম, ঠিকানা ও ফোন নম্বর দিন।', true);
@@ -1026,10 +1793,15 @@
       btn.disabled = true;
       try {
         const res = await callGasApi(payload);
-        showToast(res.message, res.status !== 'success');
         if (res.status === 'success') {
+          showToast(res.message || (editingOfficeId ? 'অফিস তথ্য আপডেট হয়েছে।' : 'অফিস প্রোফাইল সেভ হয়েছে।'));
           document.getElementById('modalOffice').classList.add('hidden-view');
           loadDashboardData();
+        } else {
+          const msg = /unknown|invalid/i.test(res.message || '')
+            ? 'GAS সার্ভারে updateOffice অ্যাকশনটি এখনো আপডেট করা হয়নি। Code.gs আপডেট করে নতুন Version Deploy করুন।'
+            : (res.message || 'অফিস আপডেট ব্যর্থ হয়েছে।');
+          showToast(msg, true);
         }
       } catch (err) {
         showToast('অফিস সেভ ব্যর্থ: ' + err.message, true);
@@ -1039,23 +1811,90 @@
     });
 
     // =========================================================================
-    // EMPLOYEE CREATION + STEP 2 FACE MAPPING WIZARD (FIREBASE + GAS SPLIT)
+    // EMPLOYEE CREATION / EDIT / DELETE + STEP 2 FACE MAPPING WIZARD
     // =========================================================================
-    document.getElementById('btnOpenEmployeeModal').addEventListener('click', () => {
-      ['empName', 'empId', 'empMobile', 'empPassword', 'empEmail', 'empAddress'].forEach(id => {
-        document.getElementById(id).value = '';
-      });
+    function populateEmpDeptSelect(selectedDept = '') {
       const deptSel = document.getElementById('empDept');
       deptSel.innerHTML = dashboardCache.offices.length
-        ? dashboardCache.offices.map(o => `<option value="${o.officeName}" data-lat="${o.lat}" data-lng="${o.lng}">${o.officeName}</option>`).join('')
+        ? dashboardCache.offices.map(o => `<option value="${escapeHtml(o.officeName)}" data-lat="${o.lat}" data-lng="${o.lng}">${escapeHtml(o.officeName)}</option>`).join('')
         : '<option value="General">General Department</option>';
+      if (selectedDept) {
+        const hasOpt = Array.from(deptSel.options).some(o => o.value === selectedDept);
+        if (!hasOpt) {
+          const opt = document.createElement('option');
+          opt.value = selectedDept;
+          opt.textContent = selectedDept;
+          deptSel.appendChild(opt);
+        }
+        deptSel.value = selectedDept;
+      }
+    }
+
+    function openEditEmployeeModal(employeeId) {
+      const emp = dashboardCache.employees.find(e => String(e.employeeId) === String(employeeId));
+      if (!emp) return showToast('এমপ্লয়ি তথ্য পাওয়া যায়নি।', true);
+      editingEmployeeId = emp.employeeId;
+      editingEmployeeExistingCode = emp.alliedFaceCode || '';
+      document.getElementById('modalEmployeeTitle').textContent = 'এমপ্লয়ি প্রোফাইল এডিট করুন';
+      populateEmpDeptSelect(emp.department);
+      document.getElementById('empName').value = emp.name || '';
+      const idEl = document.getElementById('empId');
+      idEl.value = emp.employeeId || '';
+      idEl.readOnly = true;
+      idEl.classList.add('bg-slate-100');
+      document.getElementById('empMobile').value = emp.mobile || '';
+      document.getElementById('empPassword').value = '';
+      document.getElementById('empPassword').placeholder = 'পরিবর্তন না করলে খালি রাখুন';
+      document.getElementById('empEmail').value = emp.email || '';
+      document.getElementById('empAddress').value = emp.address || '';
+      document.getElementById('empEntryEnd').value = emp.entryEndTime || '10:15';
+      document.getElementById('empExitTime').value = emp.exitTime || '18:00';
+      document.getElementById('empGmapLink').value = '';
 
       document.getElementById('empStep1').classList.remove('hidden-view');
       document.getElementById('empStep2').classList.add('hidden-view');
-      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন';
+      document.getElementById('btnEmpUpdateDirect').classList.remove('hidden-view');
+      document.getElementById('btnEmpSaveProceed').textContent = 'ফেস নতুন করে স্ক্যান ও আপডেট করুন';
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ১ / ২: এমপ্লয়ি তথ্য ও লোকেশন এডিট';
       document.getElementById('alliedCodeBox').classList.add('hidden-view');
+      document.getElementById('regFaceVerifiedBox').classList.add('hidden-view');
       document.getElementById('btnSubmitEmployeeAll').disabled = true;
       capturedDescriptor = null;
+      capturedGeometryVector = null;
+      capturedAlliedCode = '';
+      regPhotoReady = false;
+      document.getElementById('regPhotoPreview').classList.add('hidden-view');
+      document.getElementById('regVideo').classList.remove('hidden-view');
+
+      document.getElementById('modalEmployee').classList.remove('hidden-view');
+      const res = initPickerMap('empMap', empMap, 'empLat', 'empLng', Number(emp.lat) || 22.5726, Number(emp.lng) || 88.3639);
+      empMap = res.map;
+      empMarker = res.marker;
+    }
+
+    document.getElementById('btnOpenEmployeeModal').addEventListener('click', () => {
+      editingEmployeeId = null;
+      editingEmployeeExistingCode = '';
+      document.getElementById('modalEmployeeTitle').textContent = 'নতুন এমপ্লয়ি প্রোফাইল তৈরি';
+      const idEl = document.getElementById('empId');
+      idEl.readOnly = false;
+      idEl.classList.remove('bg-slate-100');
+      document.getElementById('empPassword').placeholder = 'পাসওয়ার্ড দিন';
+      ['empName', 'empId', 'empMobile', 'empPassword', 'empEmail', 'empAddress', 'empGmapLink'].forEach(id => {
+        document.getElementById(id).value = '';
+      });
+      populateEmpDeptSelect();
+
+      document.getElementById('empStep1').classList.remove('hidden-view');
+      document.getElementById('empStep2').classList.add('hidden-view');
+      document.getElementById('btnEmpUpdateDirect').classList.add('hidden-view');
+      document.getElementById('btnEmpSaveProceed').textContent = 'Save & Proceed (ফেস ম্যাপিং-এ যান)';
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ১ / ২: এমপ্লয়ি তথ্য ও জিও-লোকেশন';
+      document.getElementById('alliedCodeBox').classList.add('hidden-view');
+      document.getElementById('regFaceVerifiedBox').classList.add('hidden-view');
+      document.getElementById('btnSubmitEmployeeAll').disabled = true;
+      capturedDescriptor = null;
+      capturedGeometryVector = null;
       capturedAlliedCode = '';
       regPhotoReady = false;
       document.getElementById('regPhotoPreview').classList.add('hidden-view');
@@ -1066,6 +1905,26 @@
       const res = initPickerMap('empMap', empMap, 'empLat', 'empLng', firstOff ? firstOff.lat : 22.5726, firstOff ? firstOff.lng : 88.3639);
       empMap = res.map;
       empMarker = res.marker;
+    });
+
+    document.getElementById('btnEmpGoogleMaps').addEventListener('click', () => {
+      openGoogleMapsForLocation(document.getElementById('empLat').value, document.getElementById('empLng').value);
+    });
+
+    document.getElementById('btnEmpFullMapPopup').addEventListener('click', () => {
+      openLargeMapPickerPopup('employee');
+    });
+
+    document.getElementById('btnEmpApplyGmap').addEventListener('click', () => {
+      const parsed = parseLatLngFromText(document.getElementById('empGmapLink').value);
+      if (!parsed) return showToast('সঠিক Google Maps লিংক বা Lat, Lng দিন।', true);
+      if (empMap && empMarker) {
+        empMap.setView([parsed.lat, parsed.lng], 17);
+        empMarker.setLatLng([parsed.lat, parsed.lng]);
+      }
+      document.getElementById('empLat').value = parsed.lat.toFixed(6);
+      document.getElementById('empLng').value = parsed.lng.toFixed(6);
+      showToast('এমপ্লয়ি লোকেশন পিনপয়েন্ট বসানো হয়েছে!');
     });
 
     document.getElementById('empDept').addEventListener('change', e => {
@@ -1096,12 +1955,11 @@
       showToast('ঠিকানা নির্বাচিত হয়েছে।');
     });
 
-    document.getElementById('btnEmpSaveProceed').addEventListener('click', async () => {
-      const cleanId = sanitizeKey(document.getElementById('empId').value);
-      const draft = {
+    function readEmployeeFormDraft() {
+      return {
         department: document.getElementById('empDept').value,
         name: document.getElementById('empName').value.trim(),
-        employeeId: cleanId,
+        employeeId: sanitizeKey(document.getElementById('empId').value),
         mobile: document.getElementById('empMobile').value.trim(),
         password: document.getElementById('empPassword').value,
         email: document.getElementById('empEmail').value.trim(),
@@ -1111,22 +1969,114 @@
         lat: Number(document.getElementById('empLat').value),
         lng: Number(document.getElementById('empLng').value)
       };
+    }
 
-      if (!draft.name || draft.employeeId.length < 2 || !draft.mobile || !draft.password) {
+    async function finalizeRegistrationScan(desc, geoVec) {
+      const statusEl = document.getElementById('regFaceStatus');
+      statusEl.textContent = 'অন্যান্য এমপ্লয়ির সাথে ডুপ্লিকেট ফেস ম্যাপিং যাচাই হচ্ছে...';
+      const dupCheck = await checkDuplicateFaceInFirebase(desc, editingEmployeeId || '');
+      if (dupCheck.isDuplicate) {
+        capturedDescriptor = null;
+        capturedGeometryVector = null;
+        capturedAlliedCode = '';
+        document.getElementById('btnSubmitEmployeeAll').disabled = true;
+        document.getElementById('regFaceVerifiedBox').classList.add('hidden-view');
+        const m = dupCheck.matchedEmployee;
+        const msg = `সতর্কতা: এই মুখটি ইতিমধ্যেই "${m.name}" (${m.employeeId})-এর সাথে ম্যাপিং করা আছে! দুজনের ম্যাপিং কখনো এক হতে পারবে না।`;
+        statusEl.textContent = msg;
+        showToast(msg, true);
+        return;
+      }
+
+      capturedDescriptor = desc;
+      capturedGeometryVector = geoVec;
+      capturedAlliedCode = await generateDetailedAlliedCode(pendingEmpDraft.employeeId, desc, geoVec);
+      // Face Code is intentionally NOT exposed in the frontend UI
+      document.getElementById('alliedCodeDisplay').textContent = '';
+      document.getElementById('alliedCodeBox').classList.add('hidden-view');
+      document.getElementById('regFaceVerifiedBox').classList.remove('hidden-view');
+      document.getElementById('btnSubmitEmployeeAll').disabled = false;
+      statusEl.textContent = 'লাইভনেস ও ডিপ ফেস ম্যাপিং সম্পন্ন! এখন Submit করুন।';
+      showToast('লাইভ ফেস ম্যাপিং সফল হয়েছে!');
+    }
+
+    function beginRegistrationLiveScan() {
+      document.getElementById('regFaceVerifiedBox').classList.add('hidden-view');
+      document.getElementById('btnSubmitEmployeeAll').disabled = true;
+      startLiveBlinkFaceScan({
+        videoEl: document.getElementById('regVideo'),
+        canvasEl: document.getElementById('regOverlayCanvas'),
+        blinkBadgeEl: document.getElementById('regBlinkBadge'),
+        statusEl: document.getElementById('regFaceStatus'),
+        requiredBlinks: CONFIG.REQUIRED_BLINKS,
+        onComplete: async ({ descriptor, geometryVector }) => {
+          await finalizeRegistrationScan(descriptor, geometryVector);
+        }
+      });
+    }
+
+    document.getElementById('btnEmpUpdateDirect').addEventListener('click', async () => {
+      if (!editingEmployeeId) return;
+      const draft = readEmployeeFormDraft();
+      if (!draft.name || !draft.mobile) {
+        return showToast('নাম ও মোবাইল নম্বর আবশ্যক।', true);
+      }
+      const btn = document.getElementById('btnEmpUpdateDirect');
+      btn.disabled = true;
+      try {
+        showToast('এমপ্লয়ি তথ্য আপডেট হচ্ছে...');
+        const empKey = encodeURIComponent(sanitizeKey(editingEmployeeId));
+        try {
+          const existingFb = await fbGet('employees/' + empKey);
+          if (existingFb && existingFb.faceDescriptor) {
+            await fbPut('employees/' + empKey, {
+              name: draft.name,
+              employeeId: editingEmployeeId,
+              alliedFaceCode: existingFb.alliedFaceCode || editingEmployeeExistingCode,
+              faceDescriptor: existingFb.faceDescriptor,
+              locationPinpoint: { lat: draft.lat, lng: draft.lng },
+              updatedAt: new Date().toISOString()
+            });
+          }
+        } catch (fbErr) {}
+
+        const res = await callGasApi(Object.assign({
+          action: 'updateEmployee',
+          alliedFaceCode: editingEmployeeExistingCode
+        }, draft, { employeeId: editingEmployeeId }));
+
+        if (res.status === 'success') {
+          document.getElementById('modalEmployee').classList.add('hidden-view');
+          loadDashboardData();
+          showToast(res.message || 'এমপ্লয়ি তথ্য সফলভাবে আপডেট হয়েছে।');
+        } else {
+          showToast(res.message || 'আপডেট ব্যর্থ হয়েছে।', true);
+        }
+      } catch (err) {
+        showToast('আপডেট এরর: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnEmpSaveProceed').addEventListener('click', async () => {
+      const draft = readEmployeeFormDraft();
+
+      if (!draft.name || draft.employeeId.length < 2 || !draft.mobile || (!editingEmployeeId && !draft.password)) {
         return showToast('নাম, Employee ID (কমপক্ষে ২ অক্ষর), মোবাইল নম্বর ও পাসওয়ার্ড আবশ্যক।', true);
       }
 
       pendingEmpDraft = draft;
       document.getElementById('empStep1').classList.add('hidden-view');
       document.getElementById('empStep2').classList.remove('hidden-view');
-      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ২ / ২: ক্যামেরা ফেস ম্যাপিং ও Allied Code';
+      document.getElementById('empWizardStepLabel').textContent = 'ধাপ ২ / ২: স্কয়ার ফেস ডিটেকশন ও লাইভ পলক স্ক্যান';
 
       const statusEl = document.getElementById('regFaceStatus');
       statusEl.textContent = 'AI মডেল ও HD ক্যামেরা চালু হচ্ছে...';
       try {
         await ensureFaceModels();
         await startCamera(document.getElementById('regVideo'), 'user', 'regCamResBadge');
-        statusEl.textContent = 'HD ক্যামেরা প্রস্তুত! ক্যামেরার দিকে তাকিয়ে ফেস ম্যাপিং বাটনে চাপুন।';
+        beginRegistrationLiveScan();
       } catch (err) {
         statusEl.textContent = isLocalInsecureOrigin() ? 'ফোন ফাইল (content://) থেকে লাইভ ক্যামেরা ব্লক থাকে। হলুদ "ফোন ক্যামেরা (HD)" বাটনে চাপুন বা GitHub Pages-এ খুলুন।' : ('ক্যামেরা চালু হয়নি: ' + err.message);
       }
@@ -1141,26 +2091,28 @@
 
     document.getElementById('btnCaptureFaceMap').addEventListener('click', async () => {
       const statusEl = document.getElementById('regFaceStatus');
-      statusEl.textContent = 'ফেস ম্যাপিং স্ক্যান হচ্ছে...';
       try {
         await ensureFaceModels();
-        let sourceEl = document.getElementById('regVideo');
         if (regPhotoReady) {
-          sourceEl = document.getElementById('regPhotoPreview');
-        } else if (!activeStream) {
-          await startCamera(sourceEl, currentFacingMode, 'regCamResBadge');
-        }
-        const desc = await extractDescriptor(sourceEl);
-        if (!desc) {
-          statusEl.textContent = 'স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার চেষ্টা করুন।';
+          statusEl.textContent = 'HD ছবি থেকে গভীর ফেস ম্যাপিং স্ক্যান হচ্ছে...';
+          const det = await faceapi
+            .detectSingleFace(document.getElementById('regPhotoPreview'), new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+          if (!det) {
+            statusEl.textContent = 'স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার ছবি তুলুন।';
+            return;
+          }
+          const geo = extractFacialGeometryVector(det.landmarks);
+          await finalizeRegistrationScan(Array.from(det.descriptor), geo ? [...geo, 0.15] : null);
           return;
         }
-        capturedDescriptor = desc;
-        capturedAlliedCode = generateAlliedCode(pendingEmpDraft.employeeId, desc);
-        document.getElementById('alliedCodeDisplay').textContent = capturedAlliedCode;
-        document.getElementById('alliedCodeBox').classList.remove('hidden-view');
-        document.getElementById('btnSubmitEmployeeAll').disabled = false;
-        statusEl.textContent = 'ফেস ম্যাপিং সম্পন্ন! এখন Submit করুন।';
+
+        const videoEl = document.getElementById('regVideo');
+        if (!activeStream) {
+          await startCamera(videoEl, currentFacingMode, 'regCamResBadge');
+        }
+        beginRegistrationLiveScan();
       } catch (err) {
         statusEl.textContent = 'স্ক্যান এরর: ' + err.message;
       }
@@ -1181,7 +2133,8 @@
         updatedAt: new Date().toISOString()
       };
 
-      const gasPayload = Object.assign({ action: 'createEmployee', alliedFaceCode: capturedAlliedCode }, pendingEmpDraft);
+      const gasAction = editingEmployeeId ? 'updateEmployee' : 'createEmployee';
+      const gasPayload = Object.assign({ action: gasAction, alliedFaceCode: capturedAlliedCode }, pendingEmpDraft);
 
       try {
         showToast('Firebase ও Google Sheet-এ ডাটা সেভ হচ্ছে...');
@@ -1191,7 +2144,7 @@
           stopActiveCamera();
           document.getElementById('modalEmployee').classList.add('hidden-view');
           loadDashboardData();
-          showToast('সফল! ফেস ম্যাপিং Firebase-এ ও বাকি প্রোফাইল GAS-এ সেভ হয়েছে।');
+          showToast(editingEmployeeId ? 'সফল! এমপ্লয়ি প্রোফাইল ও ফেস ম্যাপিং আপডেট হয়েছে।' : 'সফল! ফেস ম্যাপিং Firebase-এ ও বাকি প্রোফাইল GAS-এ সেভ হয়েছে।');
         } else {
           showToast(res.message, true);
           btn.disabled = false;
@@ -1267,7 +2220,7 @@
           try {
             await ensureFaceModels();
             await startCamera(document.getElementById('empVideo'), 'user', 'empCamResBadge');
-            faceStatus.textContent = 'লোকেশন যাচাই সফল! এখন Face Match বাটনে চাপুন।';
+            beginAttendanceLiveScan();
           } catch (camErr) {
             faceStatus.textContent = isLocalInsecureOrigin() ? 'ফোন ফাইল (content://) থেকে লাইভ ক্যামেরা ব্লক থাকে। হলুদ "ফোন ক্যামেরা (HD)" বাটনে চাপুন বা GitHub Pages-এ খুলুন।' : ('ক্যামেরা চালু হয়নি: ' + camErr.message);
           }
@@ -1288,48 +2241,79 @@
 
     document.getElementById('btnRecheckGps').addEventListener('click', verifyEmployeeGeofence);
 
-    document.getElementById('btnVerifyFaceAttend').addEventListener('click', async () => {
+    async function verifyAndSubmitAttendance(liveDesc, liveGeoVec) {
       const btn = document.getElementById('btnVerifyFaceAttend');
       const faceStatus = document.getElementById('empFaceStatus');
       btn.disabled = true;
-      faceStatus.textContent = 'Firebase থেকে ফেস ডাটা এনে ম্যাচ করা হচ্ছে...';
+      faceStatus.textContent = 'Firebase থেকে গভীর ফেস ম্যাপিং এনে যাচাই করা হচ্ছে...';
 
       try {
-        await ensureFaceModels();
-        let sourceEl = document.getElementById('empVideo');
-        if (empPhotoReady) {
-          sourceEl = document.getElementById('empPhotoPreview');
-        } else if (!activeStream) {
-          await startCamera(sourceEl, currentFacingMode, 'empCamResBadge');
-        }
-
         const empKey = encodeURIComponent(sanitizeKey(currentEmployee.employeeId));
         const fbEmp = await fbGet('employees/' + empKey);
         if (!fbEmp || !fbEmp.faceDescriptor) {
           throw new Error('Firebase-এ এই এমপ্লয়ির ফেস ম্যাপিং পাওয়া যায়নি।');
         }
 
-        const liveDesc = await extractDescriptor(sourceEl);
-        if (!liveDesc) {
-          faceStatus.textContent = 'ক্যামেরায় স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার চেষ্টা করুন।';
-          btn.disabled = false;
-          return;
-        }
-
-        const labeled = new faceapi.LabeledFaceDescriptors(currentEmployee.employeeId, [new Float32Array(fbEmp.faceDescriptor)]);
-        const matcher = new faceapi.FaceMatcher([labeled], 0.5);
-        const best = matcher.findBestMatch(new Float32Array(liveDesc));
-
-        if (best.label !== currentEmployee.employeeId) {
-          faceStatus.textContent = 'মুখ মেলেনি (Face Not Matched)!';
-          showToast('ফেস ম্যাচ করেনি।', true);
+        const check = verifyFaceAgainstStored(liveDesc, liveGeoVec, fbEmp);
+        if (!check.matched) {
+          faceStatus.textContent = check.reason;
+          showToast('ফেস ম্যাচ করেনি!', true);
           btn.disabled = false;
           return;
         }
 
         const alliedCode = fbEmp.alliedFaceCode || currentEmployee.alliedFaceCode || '';
-        faceStatus.textContent = 'ফেস ম্যাচ সফল! হাজিরা Firebase ও GAS-এ পাঠানো হচ্ছে...';
+        faceStatus.textContent = 'লাইভ ও ফেস ম্যাচ সফল ✓! হাজিরা Firebase ও GAS-এ পাঠানো হচ্ছে...';
         await runFirebaseToGasAttendanceSync(alliedCode);
+      } catch (err) {
+        faceStatus.textContent = 'ত্রুটি: ' + err.message;
+        showToast(err.message, true);
+        btn.disabled = false;
+      }
+    }
+
+    function beginAttendanceLiveScan() {
+      const btn = document.getElementById('btnVerifyFaceAttend');
+      btn.disabled = false;
+      startLiveBlinkFaceScan({
+        videoEl: document.getElementById('empVideo'),
+        canvasEl: document.getElementById('empOverlayCanvas'),
+        blinkBadgeEl: document.getElementById('empBlinkBadge'),
+        statusEl: document.getElementById('empFaceStatus'),
+        requiredBlinks: CONFIG.REQUIRED_BLINKS,
+        onComplete: async ({ descriptor, geometryVector }) => {
+          await verifyAndSubmitAttendance(descriptor, geometryVector);
+        }
+      });
+    }
+
+    document.getElementById('btnVerifyFaceAttend').addEventListener('click', async () => {
+      const btn = document.getElementById('btnVerifyFaceAttend');
+      const faceStatus = document.getElementById('empFaceStatus');
+      try {
+        await ensureFaceModels();
+        if (empPhotoReady) {
+          btn.disabled = true;
+          faceStatus.textContent = 'HD ছবি থেকে গভীর ফেস ম্যাপিং যাচাই হচ্ছে...';
+          const det = await faceapi
+            .detectSingleFace(document.getElementById('empPhotoPreview'), new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.45 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+          if (!det) {
+            faceStatus.textContent = 'ছবিতে স্পষ্ট মুখ পাওয়া যায়নি। ভালো আলোতে আবার চেষ্টা করুন।';
+            btn.disabled = false;
+            return;
+          }
+          const geo = extractFacialGeometryVector(det.landmarks);
+          await verifyAndSubmitAttendance(Array.from(det.descriptor), geo ? [...geo, 0.15] : null);
+          return;
+        }
+
+        const videoEl = document.getElementById('empVideo');
+        if (!activeStream) {
+          await startCamera(videoEl, currentFacingMode, 'empCamResBadge');
+        }
+        beginAttendanceLiveScan();
       } catch (err) {
         faceStatus.textContent = 'ত্রুটি: ' + err.message;
         showToast(err.message, true);
@@ -1425,7 +2409,7 @@
       try {
         await ensureFaceModels();
         await startCamera(document.getElementById('regVideo'), currentFacingMode, 'regCamResBadge');
-        statusEl.textContent = 'HD ক্যামেরা চালু হয়েছে! মুখ স্ক্যান করুন।';
+        beginRegistrationLiveScan();
       } catch (err) {
         statusEl.textContent = 'ক্যামেরা ত্রুটি: ' + err.message;
         showToast(err.message, true);
@@ -1436,6 +2420,7 @@
       const nextMode = currentFacingMode === 'user' ? 'environment' : 'user';
       try {
         await startCamera(document.getElementById('regVideo'), nextMode, 'regCamResBadge');
+        beginRegistrationLiveScan();
         showToast(nextMode === 'user' ? 'ফ্রন্ট ক্যামেরা চালু হয়েছে।' : 'ব্যাক ক্যামেরা চালু হয়েছে।');
       } catch (err) {
         showToast('ক্যামেরা বদলানো যায়নি: ' + err.message, true);
@@ -1448,7 +2433,7 @@
       try {
         await ensureFaceModels();
         await startCamera(document.getElementById('empVideo'), currentFacingMode, 'empCamResBadge');
-        statusEl.textContent = 'HD ক্যামেরা চালু হয়েছে! এখন Face Match বাটনে চাপুন।';
+        beginAttendanceLiveScan();
       } catch (err) {
         statusEl.textContent = 'ক্যামেরা ত্রুটি: ' + err.message;
         showToast(err.message, true);
@@ -1490,10 +2475,137 @@
       const nextMode = currentFacingMode === 'user' ? 'environment' : 'user';
       try {
         await startCamera(document.getElementById('empVideo'), nextMode, 'empCamResBadge');
+        beginAttendanceLiveScan();
         showToast(nextMode === 'user' ? 'ফ্রন্ট ক্যামেরা চালু হয়েছে।' : 'ব্যাক ক্যামেরা চালু হয়েছে।');
       } catch (err) {
         showToast('ক্যামেরা বদলানো যায়নি: ' + err.message, true);
       }
+    });
+
+    // =========================================================================
+    // DELEGATED COMPANY / EMPLOYEE EDIT & DELETE + MAP POP-UP HANDLERS
+    // =========================================================================
+    function openDeleteConfirm(type, id, name) {
+      pendingDeleteTarget = { type, id, name };
+      document.getElementById('confirmDeleteTitle').textContent = type === 'office' ? 'কোম্পানি / অফিস ডিলিট' : 'এমপ্লয়ি ডিলিট';
+      document.getElementById('confirmDeleteMsg').textContent = `আপনি কি নিশ্চিতভাবে "${name}" (${id}) স্থায়ীভাবে ডিলিট করতে চান?`;
+      document.getElementById('modalConfirmDelete').classList.remove('hidden-view');
+    }
+
+    document.getElementById('hrPanelOffices').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const off = dashboardCache.offices.find(o => String(o.officeId) === String(id));
+      if (btn.dataset.action === 'edit-office') {
+        openEditOfficeModal(id);
+      } else if (btn.dataset.action === 'delete-office' && off) {
+        openDeleteConfirm('office', off.officeId, off.officeName);
+      }
+    });
+
+    document.getElementById('hrPanelEmployees').addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const emp = dashboardCache.employees.find(x => String(x.employeeId) === String(id));
+      if (btn.dataset.action === 'edit-emp') {
+        openEditEmployeeModal(id);
+      } else if (btn.dataset.action === 'delete-emp' && emp) {
+        openDeleteConfirm('employee', emp.employeeId, emp.name);
+      }
+    });
+
+    document.getElementById('btnCancelDelete').addEventListener('click', () => {
+      pendingDeleteTarget = null;
+      document.getElementById('modalConfirmDelete').classList.add('hidden-view');
+    });
+
+    document.getElementById('btnConfirmDeleteAction').addEventListener('click', async () => {
+      if (!pendingDeleteTarget) return;
+      const target = pendingDeleteTarget;
+      const btn = document.getElementById('btnConfirmDeleteAction');
+      btn.disabled = true;
+      try {
+        showToast('ডিলিট করা হচ্ছে...');
+        if (target.type === 'office') {
+          const res = await callGasApi({ action: 'deleteOffice', officeId: target.id });
+          if (res.status === 'success') {
+            document.getElementById('modalConfirmDelete').classList.add('hidden-view');
+            pendingDeleteTarget = null;
+            loadDashboardData();
+            showToast(res.message || 'অফিস সফলভাবে ডিলিট হয়েছে।');
+          } else {
+            showToast(res.message || 'অফিস ডিলিট ব্যর্থ।', true);
+          }
+        } else {
+          try {
+            await fbDelete('employees/' + encodeURIComponent(sanitizeKey(target.id)));
+          } catch (fbErr) {}
+          const res = await callGasApi({ action: 'deleteEmployee', employeeId: target.id });
+          if (res.status === 'success') {
+            document.getElementById('modalConfirmDelete').classList.add('hidden-view');
+            pendingDeleteTarget = null;
+            loadDashboardData();
+            showToast(res.message || 'এমপ্লয়ি ও ফেস ম্যাপিং ডিলিট হয়েছে।');
+          } else {
+            showToast(res.message || 'এমপ্লয়ি ডিলিট ব্যর্থ।', true);
+          }
+        }
+      } catch (err) {
+        showToast('ডিলিট এরর: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnPopupToggleSat').addEventListener('click', () => {
+      if (!popupMap) return;
+      popupMapIsSat = !popupMapIsSat;
+      if (popupTileLayer) popupMap.removeLayer(popupTileLayer);
+      popupTileLayer = L.tileLayer(popupMapIsSat ? CONFIG.ARCGIS_SAT_TILE : CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(popupMap);
+      document.getElementById('btnPopupToggleSat').textContent = popupMapIsSat ? 'স্ট্রিট ভিউ' : 'স্যাটেলাইট ভিউ';
+    });
+
+    document.getElementById('btnPopupMyGps').addEventListener('click', async () => {
+      try {
+        const pos = await getLiveGps();
+        if (popupMap && popupMarker) {
+          popupMap.setView([pos.lat, pos.lng], 18);
+          popupMarker.setLatLng([pos.lat, pos.lng]);
+          document.getElementById('popupMapCoordsText').textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+        }
+        showToast('বর্তমান GPS পিন সেট হয়েছে।');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    });
+
+    document.getElementById('btnPopupOpenGmaps').addEventListener('click', () => {
+      const p = popupMarker ? popupMarker.getLatLng() : { lat: 22.5726, lng: 88.3639 };
+      openGoogleMapsForLocation(p.lat, p.lng);
+    });
+
+    document.getElementById('btnPopupConfirmLocation').addEventListener('click', () => {
+      if (!popupMarker) return;
+      const p = popupMarker.getLatLng();
+      if (popupMapTarget === 'office') {
+        if (officeMap && officeMarker) {
+          officeMap.setView([p.lat, p.lng], 17);
+          officeMarker.setLatLng([p.lat, p.lng]);
+        }
+        document.getElementById('offLat').value = p.lat.toFixed(6);
+        document.getElementById('offLng').value = p.lng.toFixed(6);
+      } else if (popupMapTarget === 'employee') {
+        if (empMap && empMarker) {
+          empMap.setView([p.lat, p.lng], 17);
+          empMarker.setLatLng([p.lat, p.lng]);
+        }
+        document.getElementById('empLat').value = p.lat.toFixed(6);
+        document.getElementById('empLng').value = p.lng.toFixed(6);
+      }
+      document.getElementById('modalMapPicker').classList.add('hidden-view');
+      showToast('পিনপয়েন্ট লোকেশন সেট করা হয়েছে!');
     });
   </script>
 </body>
