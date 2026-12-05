@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<a href=""></a><!DOCTYPE html>
 <html lang="bn">
 <head>
   <meta charset="UTF-8">
@@ -478,6 +478,8 @@
       GAS_API_URL: 'https://script.google.com/macros/s/AKfycbzs-UMHBb3MBE03VvRgUKU_qIPPOAk5FqzvcD64gWxPC56UihHqBBj6gGn6-3CNNzE/exec',
       FIREBASE_DB_URL: 'https://daily-attemdence-default-rtdb.asia-southeast1.firebasedatabase.app',
       MODEL_URL: 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
+      GMAPS_STREET_TILE: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+      GMAPS_HYBRID_TILE: 'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
       ARCGIS_TILE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
       ARCGIS_SAT_TILE: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       MAX_ALLOWED_METERS: 800,
@@ -498,8 +500,9 @@
     let popupMap = null, popupMarker = null, popupTileLayer = null, popupMapTarget = null, popupMapIsSat = false;
     let activeStream = null;
     let currentFacingMode = 'user';
-    let officeMap = null, officeMarker = null;
-    let empMap = null, empMarker = null;
+    let officeMap = null, officeMarker = null, officeAccCircle = null;
+    let empMap = null, empMarker = null, empAccCircle = null;
+    let popupAccCircle = null;
     let pendingEmpDraft = null;
     let capturedDescriptor = null;
     let capturedAlliedCode = '';
@@ -724,6 +727,11 @@
         imgEl.onload = () => {
           const badge = document.getElementById(badgeId);
           if (badge) badge.textContent = `${imgEl.naturalWidth}×${imgEl.naturalHeight} HD Photo`;
+          const blinkBadge = document.getElementById(videoEl.id === 'regVideo' ? 'regBlinkBadge' : 'empBlinkBadge');
+          if (blinkBadge) {
+            blinkBadge.textContent = 'HD Photo Mode';
+            blinkBadge.className = 'absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[11px] font-bold';
+          }
           statusEl.textContent = 'HD ছবি তোলা হয়েছে! এখন ফেস স্ক্যান/ম্যাচ বাটনে চাপুন।';
           onLoaded();
         };
@@ -1261,10 +1269,41 @@
       });
     }
 
+    function createMapTileLayer(isSatellite = false) {
+      const primaryUrl = isSatellite ? CONFIG.GMAPS_HYBRID_TILE : CONFIG.GMAPS_STREET_TILE;
+      const fallbackUrl = isSatellite ? CONFIG.ARCGIS_SAT_TILE : CONFIG.ARCGIS_TILE;
+      let switched = false;
+      const layer = L.tileLayer(primaryUrl, {
+        maxZoom: 21,
+        attribution: 'Google Maps'
+      });
+      layer.on('tileerror', () => {
+        if (!switched) {
+          switched = true;
+          layer.setUrl(fallbackUrl);
+        }
+      });
+      return layer;
+    }
+
+    function drawGpsAccuracyCircle(map, existingCircle, lat, lng, accuracy) {
+      if (existingCircle && map) {
+        try { map.removeLayer(existingCircle); } catch (e) {}
+      }
+      if (!map || !accuracy || isNaN(accuracy)) return null;
+      return L.circle([lat, lng], {
+        radius: Math.min(Math.max(accuracy, 8), 250),
+        color: '#2563eb',
+        fillColor: '#3b82f6',
+        fillOpacity: 0.14,
+        weight: 1.5
+      }).addTo(map);
+    }
+
     function initPickerMap(containerId, existingMap, latInputId, lngInputId, initLat = 22.5726, initLng = 88.3639) {
       if (existingMap) existingMap.remove();
-      const map = L.map(containerId).setView([initLat, initLng], 15);
-      L.tileLayer(CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(map);
+      const map = L.map(containerId).setView([initLat, initLng], 16);
+      createMapTileLayer(false).addTo(map);
       const marker = L.marker([initLat, initLng], { draggable: true }).addTo(map);
 
       function updateInputs(lat, lng) {
@@ -1286,27 +1325,68 @@
       return { map, marker, updateInputs };
     }
 
-    function getLiveGps() {
+    // Multi-sample High-Accuracy GPS Precision Lock Engine
+    function getLiveGps(onSample = null) {
       return new Promise((resolve, reject) => {
         if (!navigator.geolocation) {
           reject(new Error('আপনার ব্রাউজারে GPS সাপোর্ট নেই।'));
           return;
         }
-        navigator.geolocation.getCurrentPosition(
-          pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        let bestFix = null;
+        let settled = false;
+        let watchId = null;
+
+        const finish = (fix, err) => {
+          if (settled) return;
+          settled = true;
+          if (watchId !== null) {
+            try { navigator.geolocation.clearWatch(watchId); } catch (e) {}
+          }
+          clearTimeout(maxTimer);
+          if (fix) return resolve(fix);
+          reject(err || new Error('GPS লোকেশন পাওয়া যায়নি। ফোনের Location চালু করে পুনরায় চেষ্টা করুন।'));
+        };
+
+        // Allow up to 5.5s to lock onto the most accurate satellite reading
+        const maxTimer = setTimeout(() => {
+          if (bestFix) {
+            finish(bestFix);
+          } else {
+            // Indoor network-assisted fallback
+            navigator.geolocation.getCurrentPosition(
+              pos => finish({
+                lat: pos.coords.latitude,
+                lng: pos.coords.longitude,
+                accuracy: Math.round(pos.coords.accuracy || 50)
+              }),
+              () => finish(null, new Error('GPS লোকেশন পাওয়া যায়নি। ফোনের Location চালু করে পুনরায় চেষ্টা করুন।')),
+              { enableHighAccuracy: false, timeout: 8000, maximumAge: 15000 }
+            );
+          }
+        }, 5500);
+
+        watchId = navigator.geolocation.watchPosition(
+          pos => {
+            const fix = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              accuracy: Math.round(pos.coords.accuracy || 50)
+            };
+            if (!bestFix || fix.accuracy < bestFix.accuracy) {
+              bestFix = fix;
+              if (typeof onSample === 'function') onSample(bestFix);
+            }
+            // Instant lock once satellite precision is <= 15 meters
+            if (fix.accuracy <= 15) {
+              finish(bestFix);
+            }
+          },
           err => {
             if (err && err.code === 1) {
-              reject(new Error('GPS পারমিশন বন্ধ আছে। HTTPS লিংক বা APK থেকে Location Allow দিন।'));
-              return;
+              finish(null, new Error('GPS পারমিশন বন্ধ আছে। HTTPS লিংক বা APK থেকে Location Allow দিন।'));
             }
-            // Fallback to network-assisted GPS for indoor reliability
-            navigator.geolocation.getCurrentPosition(
-              pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-              () => reject(new Error('GPS লোকেশন পাওয়া যায়নি। ফোনের Location চালু করে পুনরায় চেষ্টা করুন।')),
-              { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
-            );
           },
-          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
         );
       });
     }
@@ -1341,10 +1421,14 @@
     function parseLatLngFromText(raw) {
       const text = String(raw || '').trim();
       if (!text) return null;
+      if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(text)) {
+        showToast('শর্ট লিংকের বদলে Google Maps-এ পিন চেপে ধরে Lat, Lng কপি করে পেস্ট করুন।', true);
+        return null;
+      }
       const patterns = [
         /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
         /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
-        /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+        /[?&](?:q|query|ll|center|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
         /(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)/
       ];
       for (const rx of patterns) {
@@ -1370,8 +1454,8 @@
       document.getElementById('modalMapPicker').classList.remove('hidden-view');
 
       if (popupMap) popupMap.remove();
-      popupMap = L.map('popupPickerMap').setView([initLat, initLng], 17);
-      popupTileLayer = L.tileLayer(CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(popupMap);
+      popupMap = L.map('popupPickerMap').setView([initLat, initLng], 18);
+      popupTileLayer = createMapTileLayer(false).addTo(popupMap);
       popupMarker = L.marker([initLat, initLng], { draggable: true }).addTo(popupMap);
 
       const syncPopupReadout = (la, lo) => {
@@ -1405,8 +1489,21 @@
       btn.addEventListener('click', () => {
         const id = btn.dataset.close;
         document.getElementById(id).classList.add('hidden-view');
-        if (id === 'modalEmployee') stopActiveCamera();
+        if (id === 'modalOffice') editingOfficeId = null;
+        if (id === 'modalEmployee') {
+          editingEmployeeId = null;
+          stopActiveCamera();
+        }
+        if (id === 'modalConfirmDelete') pendingDeleteTarget = null;
       });
+    });
+
+    // Allow Enter key submit on Login password fields
+    document.getElementById('empLoginPassword').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('btnEmpLoginSubmit').click();
+    });
+    document.getElementById('hrPassword').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('btnHrLoginSubmit').click();
     });
 
     document.getElementById('tabEmpLogin').addEventListener('click', () => {
@@ -1671,12 +1768,14 @@
 
     document.getElementById('btnOffGps').addEventListener('click', async () => {
       try {
+        showToast('হাই-অ্যাকিউরেসি GPS লক হচ্ছে...');
         const pos = await getLiveGps();
-        officeMap.setView([pos.lat, pos.lng], 16);
+        officeMap.setView([pos.lat, pos.lng], 18);
         officeMarker.setLatLng([pos.lat, pos.lng]);
+        officeAccCircle = drawGpsAccuracyCircle(officeMap, officeAccCircle, pos.lat, pos.lng, pos.accuracy);
         document.getElementById('offLat').value = pos.lat.toFixed(6);
         document.getElementById('offLng').value = pos.lng.toFixed(6);
-        showToast('বর্তমান GPS পিনপয়েন্ট সেট হয়েছে।');
+        showToast(`সর্বোচ্চ নির্ভুল GPS সেট হয়েছে (±${pos.accuracy} মিটার)।`);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -1940,12 +2039,14 @@
 
     document.getElementById('btnEmpGps').addEventListener('click', async () => {
       try {
+        showToast('হাই-অ্যাকিউরেসি GPS লক হচ্ছে...');
         const pos = await getLiveGps();
-        empMap.setView([pos.lat, pos.lng], 16);
+        empMap.setView([pos.lat, pos.lng], 18);
         empMarker.setLatLng([pos.lat, pos.lng]);
+        empAccCircle = drawGpsAccuracyCircle(empMap, empAccCircle, pos.lat, pos.lng, pos.accuracy);
         document.getElementById('empLat').value = pos.lat.toFixed(6);
         document.getElementById('empLng').value = pos.lng.toFixed(6);
-        showToast('GPS লোকেশন সেট হয়েছে।');
+        showToast(`সর্বোচ্চ নির্ভুল GPS সেট হয়েছে (±${pos.accuracy} মিটার)।`);
       } catch (err) {
         showToast(err.message, true);
       }
@@ -1973,8 +2074,9 @@
 
     async function finalizeRegistrationScan(desc, geoVec) {
       const statusEl = document.getElementById('regFaceStatus');
-      statusEl.textContent = 'অন্যান্য এমপ্লয়ির সাথে ডুপ্লিকেট ফেস ম্যাপিং যাচাই হচ্ছে...';
-      const dupCheck = await checkDuplicateFaceInFirebase(desc, editingEmployeeId || '');
+      try {
+        statusEl.textContent = 'অন্যান্য এমপ্লয়ির সাথে ডুপ্লিকেট ফেস ম্যাপিং যাচাই হচ্ছে...';
+        const dupCheck = await checkDuplicateFaceInFirebase(desc, editingEmployeeId || '');
       if (dupCheck.isDuplicate) {
         capturedDescriptor = null;
         capturedGeometryVector = null;
@@ -1996,8 +2098,12 @@
       document.getElementById('alliedCodeBox').classList.add('hidden-view');
       document.getElementById('regFaceVerifiedBox').classList.remove('hidden-view');
       document.getElementById('btnSubmitEmployeeAll').disabled = false;
-      statusEl.textContent = 'লাইভনেস ও ডিপ ফেস ম্যাপিং সম্পন্ন! এখন Submit করুন।';
-      showToast('লাইভ ফেস ম্যাপিং সফল হয়েছে!');
+        statusEl.textContent = 'লাইভনেস ও ডিপ ফেস ম্যাপিং সম্পন্ন! এখন Submit করুন।';
+        showToast('লাইভ ফেস ম্যাপিং সফল হয়েছে!');
+      } catch (err) {
+        statusEl.textContent = 'ফেস যাচাই ত্রুটি: ' + err.message;
+        showToast('ফেস যাচাই ত্রুটি: ' + err.message, true);
+      }
     }
 
     function beginRegistrationLiveScan() {
@@ -2202,11 +2308,14 @@
       badge.className = 'px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
 
       try {
-        const gps = await getLiveGps();
+        const gps = await getLiveGps(sample => {
+          badge.textContent = `GPS লক হচ্ছে (±${sample.accuracy}m)...`;
+        });
         currentEmpGps = gps;
         const dist = Math.round(haversineMeters(gps.lat, gps.lng, currentEmployee.lat, currentEmployee.lng));
         document.getElementById('empDistanceVal').textContent = `${dist} মিটার`;
-        document.getElementById('empCoordsInfo').textContent = `আপনার GPS: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)} | অফিস: ${Number(currentEmployee.lat).toFixed(5)}, ${Number(currentEmployee.lng).toFixed(5)}`;
+        const accLabel = gps.accuracy ? ` (±${gps.accuracy}m)` : '';
+        document.getElementById('empCoordsInfo').textContent = `আপনার GPS: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}${accLabel} | অফিস: ${Number(currentEmployee.lat).toFixed(5)}, ${Number(currentEmployee.lng).toFixed(5)}`;
 
         if (dist <= CONFIG.MAX_ALLOWED_METERS) {
           badge.textContent = 'লোকেশন অনুমোদিত';
@@ -2563,19 +2672,21 @@
       if (!popupMap) return;
       popupMapIsSat = !popupMapIsSat;
       if (popupTileLayer) popupMap.removeLayer(popupTileLayer);
-      popupTileLayer = L.tileLayer(popupMapIsSat ? CONFIG.ARCGIS_SAT_TILE : CONFIG.ARCGIS_TILE, { attribution: 'Esri' }).addTo(popupMap);
-      document.getElementById('btnPopupToggleSat').textContent = popupMapIsSat ? 'স্ট্রিট ভিউ' : 'স্যাটেলাইট ভিউ';
+      popupTileLayer = createMapTileLayer(popupMapIsSat).addTo(popupMap);
+      document.getElementById('btnPopupToggleSat').textContent = popupMapIsSat ? 'Google স্ট্রিট ভিউ' : 'Google স্যাটেলাইট ভিউ';
     });
 
     document.getElementById('btnPopupMyGps').addEventListener('click', async () => {
       try {
+        showToast('হাই-অ্যাকিউরেসি GPS লক হচ্ছে...');
         const pos = await getLiveGps();
         if (popupMap && popupMarker) {
-          popupMap.setView([pos.lat, pos.lng], 18);
+          popupMap.setView([pos.lat, pos.lng], 19);
           popupMarker.setLatLng([pos.lat, pos.lng]);
-          document.getElementById('popupMapCoordsText').textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+          popupAccCircle = drawGpsAccuracyCircle(popupMap, popupAccCircle, pos.lat, pos.lng, pos.accuracy);
+          document.getElementById('popupMapCoordsText').textContent = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)} (±${pos.accuracy}m)`;
         }
-        showToast('বর্তমান GPS পিন সেট হয়েছে।');
+        showToast(`সর্বোচ্চ নির্ভুল GPS পিন সেট হয়েছে (±${pos.accuracy} মিটার)।`);
       } catch (err) {
         showToast(err.message, true);
       }
